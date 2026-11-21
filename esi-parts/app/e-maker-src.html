@@ -1,4 +1,4 @@
-<title>E씨 공방</title>
+<title>E씨 실험실</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
 <style>
@@ -116,7 +116,7 @@ input[type=text]{font:inherit;padding:8px 10px;border-radius:10px;border:1px sol
 
 <div class="app">
   <header>
-    <h1>E씨 공방</h1>
+    <h1>E씨 실험실</h1>
     <p>작가 원본 파츠로 E씨를 조립해요. 몸통에 사진이나 패턴을 채우고, 손·발·입을 옮기고 키워 보세요.</p>
   </header>
 
@@ -198,6 +198,12 @@ input[type=text]{font:inherit;padding:8px 10px;border-radius:10px;border:1px sol
     </div>
 
     <div class="pane" data-pane="out" hidden>
+      <h2>새 파츠 만들기</h2>
+      <div class="patopt">
+        <p class="hint" style="margin:0">종이에 그린 파츠를 찍어 올리면, 그림만 남기고 종이·책상 같은 배경을 자동으로 지워 캔버스에 붙여요. 끌어서 옮기고, 두 손가락이나 슬라이더로 크기·회전을 바꿔요.</p>
+        <div class="row"><label class="btn primary small">그림 올리기<input class="vh" id="stkIn" type="file" accept="image/*"></label><button class="btn small" id="stkDel">지우기</button><button class="btn small" id="stkOrig">원래 색</button></div>
+        <div class="label" style="margin-top:4px">살색(채운 부분) 색 바꾸기</div><div class="row" id="stkSw"></div>
+      </div>
       <h2>마무리</h2>
       <div class="row"><span class="label">배경</span>
         <div class="seg" id="bgSeg"><button data-v="clear" aria-pressed="true">투명</button><button data-v="#ffffff" aria-pressed="false">흰색</button><button data-v="#fff3b0" aria-pressed="false">노랑</button><button data-v="#dff1fb" aria-pressed="false">하늘</button></div>
@@ -244,9 +250,9 @@ const FPATH={};for(const k in PARTS.feet){FPATH[k]={};for(const sd of ['L','R'])
 const footDef=(key,type)=>PARTS.feet[type||st.footType][key==='legL'?'L':'R'];
 const pathOf=key=>key.startsWith('leg')?FPATH[st.footType][key==='legL'?'L':'R']:PATH[key];
 // 레이어: 뒤→앞 순서. 손·발은 한 쌍이 한 레이어. 재료는 몸통 레이어에 속함.
-const LAYER_NAME={mouth:'입',hand:'손',body:'몸통',leg:'발'};
+const LAYER_NAME={mouth:'입',hand:'손',body:'몸통',leg:'발',stk:'새 파츠'};
 const layerOf=k=>k==='tex'?'body':k.startsWith('hand')?'hand':k.startsWith('leg')?'leg':k;
-const LABEL={tex:'재료',body:'몸통',handL:'손',handR:'손',legL:'발',legR:'발',mouth:'입'};
+const LABEL={tex:'재료',body:'몸통',handL:'손',handR:'손',legL:'발',legR:'발',mouth:'입',stk:'새 파츠'};
 const PAIR={handL:'handR',handR:'handL',legL:'legR',legR:'legL'};
 const GROUP=k=>k.startsWith('hand')?'hand':k.startsWith('leg')?'leg':null;
 
@@ -378,7 +384,7 @@ function drawMouthType(c,type,o){const P=MPATH[type];
   c.lineJoin='round';c.strokeStyle=INK;c.lineWidth=LWPX('mouth')*1.0/o.scale;c.stroke(P.teeth);
   c.fillStyle='#ffffff';c.fill(P.teeth,'evenodd');}
 function drawMouth(c,k){c.save();xf(c,st.mouth,k);drawMouthType(c,st.mouthType,st.mouth);c.restore();}
-function bbox(key){const o=st[key];if(key==='tex'){const m=mats[st.mat];return m.img?{w:m.img.width,h:m.img.height}:null;}
+function bbox(key){const o=st[key];if(key==='stk')return stkCv?{w:stkCv.width,h:stkCv.height}:null;if(key==='tex'){const m=mats[st.mat];return m.img?{w:m.img.width,h:m.img.height}:null;}
   if(key==='body'&&st.shape!=='artist'){const c=custom.find(x=>x.id===st.shape);return c&&c.w?{w:c.w,h:c.h}:{w:620,h:620};}if(key==='mouth'){const m=PARTS.mouths[st.mouthType];return{w:m.w+30,h:m.h+30};}if(key.startsWith('leg')){const d=footDef(key);return{w:d.w+30,h:d.h+30};}return{w:PARTS[key].w+30,h:PARTS[key].h+30};}
 function render(c,k,showSel){c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,1000,1000);
   if(st.bg==='photo'&&bgImg){const s2=Math.max(1000/bgImg.width,1000/bgImg.height);c.drawImage(bgImg,(1000-bgImg.width*s2)/2,(1000-bgImg.height*s2)/2,bgImg.width*s2,bgImg.height*s2);}
@@ -387,7 +393,8 @@ function render(c,k,showSel){c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,1000,10
     if(g==='leg'){drawLimb(c,'legL',st.legColor,k);drawLimb(c,'legR',st.legColor,k);}
     else if(g==='body')drawBody(c,k);
     else if(g==='hand'){drawLimb(c,'handL',st.handColor,k);drawLimb(c,'handR',st.handColor,k);}
-    else if(g==='mouth')drawMouth(c,k);}
+    else if(g==='mouth')drawMouth(c,k);
+    else if(g==='stk'&&stkCv&&st.stk){const im=stkImage();c.save();xf(c,st.stk,k);c.drawImage(im,-im.width/2,-im.height/2);c.restore();}}
   if(!showSel)return;
   const keys=[st.sel];const g=GROUP(st.sel);if(g&&st.link[g])keys.push(PAIR[st.sel]);
   for(const key of keys){const b=bbox(key);if(!b)continue;const o=key==='tex'?st.tex:st[key];
@@ -397,10 +404,11 @@ function render(c,k,showSel){c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,1000,10
 function matKey(m){return m.color?{t:'solid',n:m.name}:m.pat?{t:'pat',n:m.name}:{t:'photo'};}
 function patColors(){return mats.filter(m=>m.pat).map(m=>[m.name,m.bg,m.fg]);}
 function applyPatColors(list){for(const [n,b,f] of list||[]){const m=mats.find(x=>x.pat&&x.name===n);if(m&&(m.bg!==b||m.fg!==f)){m.bg=b;m.fg=f;m.img=patImg(m);m.thumb=thumbOf(m.img);}}}
-function lightState(){const {sel,...rest}=st;return {s:JSON.stringify(rest),p:JSON.stringify(patColors()),m:mats[st.mat],bg:bgImg};}
+function lightState(){const {sel,...rest}=st;return {s:JSON.stringify(rest),p:JSON.stringify(patColors()),m:mats[st.mat],bg:bgImg,stk:stkCv};}
 function smallURL(cv,max){if(!cv)return null;const sc=Math.min(1,max/Math.max(cv.width,cv.height));return mk(Math.round(cv.width*sc),Math.round(cv.height*sc),(g,w,h)=>g.drawImage(cv,0,0,w,h)).toDataURL('image/jpeg',.78);}
 // 다시 열 수 있는 저장용(사진은 작게 줄여서 같이)
-function fullState(){const {sel,...rest}=st,m=mats[st.mat];return {v:1,st:rest,mat:matKey(m),pats:patColors(),photo:m.color||m.pat?null:smallURL(m.img,800),bgPhoto:st.bg==='photo'?smallURL(bgImg,800):null};}
+function fullState(){const {sel,...rest}=st,m=mats[st.mat];return {v:1,st:rest,mat:matKey(m),pats:patColors(),photo:m.color||m.pat?null:smallURL(m.img,800),bgPhoto:st.bg==='photo'?smallURL(bgImg,800):null,stkPng:stkCv&&st.stk?pngURL(stkCv,700):null,stkK:stkCv?Math.min(1,700/Math.max(stkCv.width,stkCv.height)):1};}
+function pngURL(cv,max){const sc=Math.min(1,max/Math.max(cv.width,cv.height));return mk(Math.round(cv.width*sc),Math.round(cv.height*sc),(g,w,h)=>g.drawImage(cv,0,0,w,h)).toDataURL('image/png');}
 function urlToCanvas(u){return new Promise(res=>{if(!u)return res(null);const im=new Image();im.onload=()=>res(mk(im.width,im.height,g=>g.drawImage(im,0,0)));im.onerror=()=>res(null);im.src=u;});}
 function refreshUI(){renderMouths();renderFeet();renderShapes();renderMats();drawSwatches();renderLayers();
   $$('#bgSeg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===st.bg));$('#board').classList.toggle('clear',st.bg==='clear');
@@ -411,16 +419,18 @@ async function loadState(S,msg){if(!S||!S.st)return;restoring=true;
   else if(S.mat)idx=mats.findIndex(m=>(S.mat.t==='solid'?m.color:m.pat)&&m.name===S.mat.n);
   st.mat=idx>=0?idx:0;
   if(st.bg==='photo'){const c=await urlToCanvas(S.bgPhoto);if(c)bgImg=c;else st.bg='clear';}
+  if(S.stkPng&&st.stk){const c=await urlToCanvas(S.stkPng);if(c){setStkFromCanvas(c);const kk=S.stkK||1;st.stk.scale/=kk;st.stk.base/=kk;}else st.stk=null;}else{setStkFromCanvas(null);st.stk=null;}
+  if(!st.stk)st.order=st.order.filter(g=>g!=='stk');
   if(st.shape!=='artist'&&!BASIC.some(b=>b.id===st.shape)&&!custom.some(c=>c.id===st.shape))st.shape='artist';
   refreshUI();restoring=false;histReset();draw();if(msg)toast(msg);}
 // 되돌리기: 바뀐 뒤 잠깐 멈추면(손을 떼면) 한 단계로 기록
 var hist=[],hpos=-1,restoring=false,htimer=0;
-function sameState(a,b){return a&&b&&a.s===b.s&&a.p===b.p&&a.m===b.m&&a.bg===b.bg;}
+function sameState(a,b){return a&&b&&a.s===b.s&&a.p===b.p&&a.m===b.m&&a.bg===b.bg&&a.stk===b.stk;}
 function histReset(){hist=[lightState()];hpos=0;updUndo();}
 function commitHist(){if(restoring)return;const cur=lightState();if(sameState(cur,hist[hpos]))return;hist=hist.slice(0,hpos+1);hist.push(cur);if(hist.length>60)hist.shift();hpos=hist.length-1;updUndo();autosave();}
 function updUndo(){$('#undo').disabled=hpos<=0;$('#redo').disabled=hpos>=hist.length-1;}
 function goHist(d){const n=hpos+d;if(n<0||n>=hist.length)return;clearTimeout(htimer);hpos=n;const h=hist[n],sel=st.sel;restoring=true;
-  st={...JSON.parse(h.s),sel};applyPatColors(JSON.parse(h.p));const mi=mats.indexOf(h.m);st.mat=mi>=0?mi:0;bgImg=h.bg;refreshUI();
+  st={...JSON.parse(h.s),sel};applyPatColors(JSON.parse(h.p));const mi=mats.indexOf(h.m);st.mat=mi>=0?mi:0;bgImg=h.bg;if(h.stk!==stkCv)setStkFromCanvas(h.stk);refreshUI();
   restoring=false;updUndo();draw();autosave();}
 $('#undo').onclick=()=>goHist(-1);$('#redo').onclick=()=>goHist(1);
 // 마지막 작업 자동 보관: 다음에 열면 이어서
@@ -428,7 +438,7 @@ var atimer=0;function autosave(){clearTimeout(atimer);atimer=setTimeout(()=>{try
 let raf=0;function draw(){if(!restoring){clearTimeout(htimer);htimer=setTimeout(commitHist,450);}if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render(ctx,1,true);sync();});}
 
 /* ---------- 선택·슬라이더 ---------- */
-function baseScale(key){if(key==='tex'){const m=mats[st.mat];return m.img?Math.max(1000/m.img.width,1000/m.img.height):1;}return K;}
+function baseScale(key){if(key==='stk')return st.stk?st.stk.base:1;if(key==='tex'){const m=mats[st.mat];return m.img?Math.max(1000/m.img.width,1000/m.img.height):1;}return K;}
 function obj(key){return key==='tex'?st.tex:st[key];}
 function setScale(key,s){obj(key).scale=s;const g=GROUP(key);if(g&&st.link[g])st[PAIR[key]].scale=s;}
 function setRot(key,r){obj(key).rot=r;const g=GROUP(key);if(g&&st.link[g])st[PAIR[key]].rot=-r;}
@@ -451,6 +461,7 @@ function hit(pt){
   const test=(key,path)=>{const o=st[key];hc.setTransform(new DOMMatrix().translate(o.x,o.y).rotate(o.rot*180/Math.PI).scale(o.scale));return hc.isPointInPath(path,pt.x,pt.y);};
   // 앞 레이어부터 확인. 잠긴 레이어는 손가락이 통과한다.
   for(const g of [...st.order].reverse()){if(st.locked[g])continue;
+    if(g==='stk'&&stkCv&&st.stk){const o=st.stk,m=new DOMMatrix().translate(o.x,o.y).rotate(o.rot*180/Math.PI).scale(o.scale).inverse(),q=m.transformPoint(new DOMPoint(pt.x,pt.y)),ix=Math.round(q.x+stkCv.width/2),iy=Math.round(q.y+stkCv.height/2);if(ix>=0&&iy>=0&&ix<stkCv.width&&iy<stkCv.height&&stkA[iy*stkCv.width+ix]>40)return'stk';}
     if(g==='mouth'&&test('mouth',MPATH[st.mouthType].line))return'mouth';
     if(g==='hand'){if(test('handR',PATH.handR.line))return'handR';if(test('handL',PATH.handL.line))return'handL';}
     if(g==='body'){const bp=st.shape==='artist'?PATH.body.line:shapePath(st.shape);if(bp&&test('body',bp))return'body';}
@@ -531,8 +542,8 @@ function renderFeet(){const gr=$('#footGrid');if(!gr)return;gr.innerHTML='';
 const LOCK_SVG=(on)=>on?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
   :'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ARROW=(up)=>`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${up?'M6 14l6-6 6 6':'M6 10l6 6 6-6'}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const LAYER_COLOR=g=>g==='mouth'?st.tongue:g==='hand'?st.handColor:g==='leg'?st.legColor:(mats[st.mat].color||'#cccccc');
-const LAYER_SEL={mouth:'mouth',hand:'handL',leg:'legL',body:'body'};
+const LAYER_COLOR=g=>g==='stk'?(st.stkColor||'#bbbbbb'):g==='mouth'?st.tongue:g==='hand'?st.handColor:g==='leg'?st.legColor:(mats[st.mat].color||'#cccccc');
+const LAYER_SEL={mouth:'mouth',hand:'handL',leg:'legL',body:'body',stk:'stk'};
 function renderLayers(){const ol=$('#layerList');if(!ol)return;ol.innerHTML='';const front=[...st.order].reverse();
   front.forEach((g,i)=>{const li=document.createElement('li');if(layerOf(st.sel)===g)li.classList.add('sel');if(st.locked[g])li.classList.add('locked');
     const nm=document.createElement('button');nm.className='nm';nm.innerHTML=`<span class="dot" style="background:${LAYER_COLOR(g)}"></span>`;nm.appendChild(document.createTextNode(LAYER_NAME[g]+(st.locked[g]?' (잠김)':'')));
@@ -652,6 +663,69 @@ $('#padSave').onclick=()=>{if(!padD){toast('먼저 패드에 틀 모양을 그�
 $('#bgSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#bgSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));st.bg=b.dataset.v;
   $('#board').classList.toggle('clear',st.bg==='clear');$('#board').style.background=st.bg==='clear'?'':st.bg;draw();};
 let bgImg=null;
+/* ---------- 실험: 그림 → 새 파츠 ---------- */
+let stkCv=null,stkA=null,stkFill=null,stkLum=null,stkCache={};
+function stkImage(){const c=st.stkColor;if(!c)return stkCv;if(stkCache[c])return stkCache[c];
+  const w=stkCv.width,h=stkCv.height,out=mk(w,h,g=>g.drawImage(stkCv,0,0)),g=out.getContext('2d'),d=g.getImageData(0,0,w,h),n=parseInt(c.slice(1),16),R=n>>16&255,G=n>>8&255,B=n&255;
+  let sum=0,cnt=0;for(let i=0;i<w*h;i++)if(stkFill[i]){sum+=stkLum[i];cnt++;}const avg=cnt?sum/cnt:200;
+  for(let i=0;i<w*h;i++)if(stkFill[i]){const t=Math.min(1.25,stkLum[i]/avg);d.data[i*4]=Math.min(255,R*t);d.data[i*4+1]=Math.min(255,G*t);d.data[i*4+2]=Math.min(255,B*t);}
+  g.putImageData(d,0,0);return stkCache[c]=out;}
+// 처리된 그림 캔버스 → 투명도·채운 부분·밝기 정보(색 바꾸기·잡기용)
+function setStkFromCanvas(cv){if(!cv){stkCv=null;return;}const w=cv.width,h=cv.height,d=cv.getContext('2d').getImageData(0,0,w,h).data;
+  stkA=new Uint8Array(w*h);stkFill=new Uint8Array(w*h);stkLum=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){const a=d[i*4+3],l=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];stkA[i]=a;stkLum[i]=l;stkFill[i]=a>200&&l>110?1:0;}
+  stkCv=cv;stkCache={};}
+async function loadStk(f){if(!f)return;try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();URL.revokeObjectURL(url);
+  const sc=Math.min(1,1000/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.round(im.naturalWidth*sc),H=Math.round(im.naturalHeight*sc),N=W*H;
+  const c0=mk(W,H,g=>g.drawImage(im,0,0,W,H)),d=c0.getContext('2d').getImageData(0,0,W,H).data;
+  const lum=new Float32Array(N),sat=new Float32Array(N);
+  for(let i=0;i<N;i++){const r=d[i*4],g2=d[i*4+1],b=d[i*4+2];lum[i]=.3*r+.59*g2+.11*b;sat[i]=Math.max(r,g2,b)-Math.min(r,g2,b);}
+  // 종이 밝기(밝은 쪽 상위값)와 그 자리의 조명(크게 흐린 밝기) → 그림자·얼룩진 종이에서도 먹선만 골라냄
+  const P=[...lum].sort((a,b)=>a-b)[Math.floor(N*.9)];
+  const box=(src,R)=>{const t=new Float32Array(N),o=new Float32Array(N);
+    for(let y=0;y<H;y++){let acc=0;const row=y*W;for(let x=-R;x<W;x++){if(x+R<W)acc+=src[row+x+R];if(x-R-1>=0)acc-=src[row+x-R-1];if(x>=0)t[row+x]=acc/(Math.min(W-1,x+R)-Math.max(0,x-R)+1);}}
+    for(let x=0;x<W;x++){let acc=0;for(let y=-R;y<H;y++){if(y+R<H)acc+=t[(y+R)*W+x];if(y-R-1>=0)acc-=t[(y-R-1)*W+x];if(y>=0)o[y*W+x]=acc/(Math.min(H-1,y+R)-Math.max(0,y-R)+1);}}return o;};
+  const bgL=box(lum,Math.round(Math.max(W,H)/25));
+  const ink=new Uint8Array(N),seed=new Uint8Array(N);
+  for(let i=0;i<N;i++){ink[i]=(lum[i]<bgL[i]*.7&&lum[i]<P*.6)?1:0;seed[i]=ink[i]||(sat[i]>45&&lum[i]>70&&lum[i]<P*.98)?1:0;}
+  // 선의 작은 끊김을 메우려고 살짝 부풀림
+  const sd=new Uint8Array(N);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(seed[i]){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<W&&Y<H)sd[Y*W+X]=1;}}}
+  // 덩어리마다: 사진 가장자리에 닿거나(책상·종이 끝) 바깥이 어두운(종이 테두리) 덩어리는 버리고, 그림 덩어리만 남김
+  const lab=new Int32Array(N),comps=[];let id=0;
+  for(let s0=0;s0<N;s0++){if(!sd[s0]||lab[s0])continue;id++;const st2=[s0];lab[s0]=id;let area=0,edge=false,minx=W,miny=H,maxx=0,maxy=0;
+    while(st2.length){const i=st2.pop();area++;const x=i%W,y=(i/W)|0;if(x===0||y===0||x===W-1||y===H-1)edge=true;if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+      if(x>0&&sd[i-1]&&!lab[i-1]){lab[i-1]=id;st2.push(i-1);}if(x<W-1&&sd[i+1]&&!lab[i+1]){lab[i+1]=id;st2.push(i+1);}
+      if(y>0&&sd[i-W]&&!lab[i-W]){lab[i-W]=id;st2.push(i-W);}if(y<H-1&&sd[i+W]&&!lab[i+W]){lab[i+W]=id;st2.push(i+W);}}
+    comps.push({id,area,edge,minx,miny,maxx,maxy});}
+  const big=Math.max(1,...comps.filter(c=>!c.edge).map(c=>c.area));
+  const keep=new Uint8Array(id+1);
+  for(const c of comps){if(c.edge||c.area<big*.06||c.area<N*.0004)continue;
+    // 덩어리 바로 바깥(테두리 상자 둘레) 밝기가 종이처럼 밝아야 그림
+    let sum=0,cnt=0;const m=6,x0=Math.max(0,c.minx-m),x1=Math.min(W-1,c.maxx+m),y0=Math.max(0,c.miny-m),y1=Math.min(H-1,c.maxy+m);
+    for(let x=x0;x<=x1;x+=2){sum+=lum[y0*W+x]+lum[y1*W+x];cnt+=2;}for(let y=y0;y<=y1;y+=2){sum+=lum[y*W+x0]+lum[y*W+x1];cnt+=2;}
+    if(sum/cnt>P*.78)keep[c.id]=1;}
+  const kept=new Uint8Array(N);for(let i=0;i<N;i++)if(sd[i]&&keep[lab[i]])kept[i]=1;
+  // 선 안쪽(둘러싸인 곳)은 채움으로 포함: 바깥에서부터 범람시켜 닿지 않는 곳 = 그림 안
+  const out=new Uint8Array(N),q=[];for(let x=0;x<W;x++)q.push(x,(H-1)*W+x);for(let y=0;y<H;y++)q.push(y*W,y*W+W-1);
+  while(q.length){const i=q.pop();if(out[i]||kept[i])continue;out[i]=1;const x=i%W,y=(i/W)|0;if(x>0)q.push(i-1);if(x<W-1)q.push(i+1);if(y>0)q.push(i-W);if(y<H-1)q.push(i+W);}
+  // 부풀릴 때 딸려 온 종이 테두리(흰 테) 걷어내기
+  for(let pass=0;pass<2;pass++){const rm=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(out[i]||seed[i])continue;if(out[i-1]||out[i+1]||out[i-W]||out[i+W])rm.push(i);}for(const i of rm)out[i]=1;}
+  let x0=W,y0=H,x1=0,y1=0;for(let i=0;i<N;i++)if(!out[i]){const x=i%W,y=(i/W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<=x0){toast('그림을 찾지 못했어요. 종이에 진한 선으로 그린 그림을 가까이 찍어 주세요.');return;}
+  const pad=4,cw=x1-x0+1+pad*2,ch=y1-y0+1+pad*2,cv=mk(cw,ch,()=>{}),og=cv.getContext('2d'),od=og.createImageData(cw,ch);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*W+x,j=(y-y0+pad)*cw+(x-x0+pad);if(out[i])continue;
+    const e=(x>0&&out[i-1])||(x<W-1&&out[i+1])||(y>0&&out[i-W])||(y<H-1&&out[i+W]);
+    // 선 안쪽 종이 부분은 조명 얼룩을 지우고 깨끗한 흰색으로
+    let r=d[i*4],g2=d[i*4+1],b=d[i*4+2];if(!ink[i]&&sat[i]<30&&lum[i]>bgL[i]*.8){r=g2=b=250;}
+    od.data[j*4]=r;od.data[j*4+1]=g2;od.data[j*4+2]=b;od.data[j*4+3]=e?150:255;}
+  og.putImageData(od,0,0);setStkFromCanvas(cv);
+  const base=K*Math.min(1,260/Math.max(cw,ch));st.stk={x:500,y:470,scale:base,rot:0,base};st.stkColor=null;
+  if(!st.order.includes('stk'))st.order.push('stk');renderStkSw();select('stk');renderLayers();toast('그림만 골라서 붙였어요. 끌어서 옮겨 보세요');}
+  catch(e){console.error(e);toast('이 그림은 열 수 없어요. JPG나 PNG로 골라 주세요.');}}
+function renderStkSw(){swatchRow('#stkSw',TONES,()=>st.stkColor||'',c=>{st.stkColor=c;});}
+$('#stkOrig').onclick=()=>{st.stkColor=null;renderStkSw();draw();};
+$('#stkIn').onchange=e=>{loadStk(e.target.files[0]);e.target.value='';};
+$('#stkDel').onclick=()=>{setStkFromCanvas(null);st.stk=null;st.order=st.order.filter(g=>g!=='stk');if(st.sel==='stk')st.sel='handL';renderLayers();draw();};
 async function loadBg(f){if(!f)return;try{const url=URL.createObjectURL(f);const im=new Image();im.src=url;await im.decode();
   const sc=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight));bgImg=mk(Math.round(im.naturalWidth*sc),Math.round(im.naturalHeight*sc),(g,w,h)=>g.drawImage(im,0,0,w,h));URL.revokeObjectURL(url);
   st.bg='photo';$$('#bgSeg button').forEach(x=>x.setAttribute('aria-pressed','false'));$('#board').classList.remove('clear');$('#board').style.background='';draw();toast('배경 사진을 깔았어요');}
@@ -664,7 +738,10 @@ $('#save').onclick=async()=>{const o=document.createElement('canvas');o.width=o.
   const fname=`E씨_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.png`;
   let dl=null;try{dl=await window.claude?.use?.('downloads');}catch(e){}
   if(dl){try{await dl.save({filename:fname,data:blob});toast('저장했어요');return;}catch(e){if(e&&e.code==='declined')return;}}
-  showModal(`<img alt="완성된 E씨" src="${o.toDataURL('image/png')}">`,'이미지를 길게 누르거나 오른쪽 클릭해서 저장하세요.');};
+  // 공유 시트(아이폰: '이미지 저장')가 되면 그걸로, 아니면 이미지를 띄워 길게 눌러 저장
+  try{const file=new File([blob],fname,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'E씨'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  const u=URL.createObjectURL(blob);
+  showModal(`<img alt="완성된 E씨" src="${u}" style="-webkit-touch-callout:default;user-select:auto"><p style="margin:8px 0 0"><a class="btn small" href="${u}" download="${fname}">파일로 내려받기</a></p>`,'이미지를 길게 눌러 "사진 앱에 저장"을 고르거나, 아래 버튼으로 내려받으세요.');};
 let picked=[];
 $('#toBoard').onclick=async()=>{const item={id:'b'+Date.now().toString(36),type:'board',img:snapshot(320,'image/jpeg').toDataURL('image/jpeg',.82),state:fullState(),at:Date.now()};
   boardItems.push(item);renderBoard();await putDoc(item);toast('비교 보드에 담았어요. 나중에 ✎ 를 눌러 다시 열 수 있어요');};
