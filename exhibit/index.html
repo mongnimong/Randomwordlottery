@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전시벽 시뮬레이터</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Pretendard","Apple SD Gothic Neo",sans-serif;background:#eceae6;color:#222;display:flex;height:100vh;overflow:hidden}
+aside{width:300px;background:#fff;border-right:1px solid #ddd;padding:14px;overflow-y:auto;flex-shrink:0}
+h1{font-size:17px;margin:0 0 12px}
+h2{font-size:13px;margin:18px 0 8px;color:#555;border-bottom:1px solid #eee;padding-bottom:4px}
+label{display:block;font-size:12px;color:#666;margin:6px 0 2px}
+input[type=text],input[type=number],select{width:100%;padding:6px;border:1px solid #ccc;border-radius:6px;font-size:13px}
+.row{display:flex;gap:6px}.row>*{flex:1}
+button{padding:7px 10px;border:1px solid #ccc;background:#fafafa;border-radius:6px;cursor:pointer;font-size:13px;margin:3px 0}
+button.primary{background:#222;color:#fff;border-color:#222}
+button.danger{color:#c33}
+button:hover{filter:brightness(.95)}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}
+main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;justify-content:center}
+#stage{position:relative}
+#wall{position:absolute;left:0;top:0;background:#f8f7f4;box-shadow:0 10px 40px rgba(0,0,0,.15)}
+#floor{position:absolute;background:linear-gradient(#cfc9bf,#b9b2a6)}
+.item{position:absolute;cursor:move;user-select:none;box-shadow:2px 4px 10px rgba(0,0,0,.25);background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;font-size:12px;color:#333;text-align:center;overflow:hidden}
+.item.sel{outline:2px solid #2a7fff;outline-offset:2px}
+.item .h{position:absolute;right:-6px;bottom:-6px;width:14px;height:14px;background:#2a7fff;border-radius:50%;cursor:nwse-resize}
+.item .lbl{background:rgba(255,255,255,.75);padding:2px 5px;border-radius:3px;pointer-events:none}
+.dim{position:absolute;font-size:11px;color:#2a7fff;white-space:nowrap;pointer-events:none}
+#eye{position:absolute;left:0;border-top:1px dashed #e66;pointer-events:none}
+#eye span{position:absolute;right:4px;top:-16px;font-size:11px;color:#e66}
+#person{position:absolute;pointer-events:none;opacity:.55}
+.grid{position:absolute;inset:0;pointer-events:none}
+.hint{font-size:11px;color:#888;line-height:1.5}
+#list div{font-size:12px;padding:5px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between}
+#list div:hover{background:#f2f2f2}#list div.on{background:#e6f0ff}
+</style>
+</head>
+<body>
+<aside>
+  <h1>🖼 전시벽 시뮬레이터</h1>
+
+  <h2>벽 설정</h2>
+  <label>벽 선택</label>
+  <div class="row"><select id="wallSel"></select><button id="addWall" style="flex:0">+벽</button></div>
+  <label>벽 이름</label><input type="text" id="wName">
+  <div class="row">
+    <div><label>가로 (cm)</label><input type="number" id="wW"></div>
+    <div><label>세로 (cm)</label><input type="number" id="wH"></div>
+  </div>
+  <label>벽 색</label><input type="color" id="wColor" style="width:100%;height:30px">
+  <button class="danger" id="delWall">이 벽 삭제</button>
+
+  <h2>보기</h2>
+  <div class="chk"><input type="checkbox" id="showPerson" checked> 사람 실루엣 (키 <input type="number" id="pH" value="165" style="width:60px;padding:2px">cm)</div>
+  <div class="chk"><input type="checkbox" id="showEye" checked> 눈높이선 (<input type="number" id="eyeH" value="150" style="width:60px;padding:2px">cm)</div>
+  <div class="chk"><input type="checkbox" id="showGrid" checked> 10cm 격자</div>
+  <div class="chk"><input type="checkbox" id="snap" checked> 격자에 맞추기 (5cm)</div>
+
+  <h2>작품 추가</h2>
+  <label>제목</label><input type="text" id="iName" placeholder="예: 말랑이 시리즈 #1">
+  <div class="row">
+    <div><label>가로 (cm)</label><input type="number" id="iW" value="50"></div>
+    <div><label>세로 (cm)</label><input type="number" id="iH" value="70"></div>
+  </div>
+  <label>색 (이미지 없을 때)</label><input type="color" id="iColor" value="#c9b8a6" style="width:100%;height:30px">
+  <label>초안 이미지 (선택)</label><input type="file" id="iImg" accept="image/*">
+  <button class="primary" id="addItem" style="width:100%">벽에 올리기</button>
+  <p class="hint">이미지를 올리면 비율에 맞춰 세로를 자동 계산해요. 벽 위로 이미지를 바로 끌어다 놓아도 돼요.</p>
+
+  <h2>선택한 작품</h2>
+  <div id="selBox" class="hint">작품을 클릭하세요</div>
+
+  <h2>작품 목록</h2>
+  <div id="list"></div>
+
+  <h2>저장 / 내보내기</h2>
+  <button id="exportPng">PNG로 저장</button>
+  <button id="exportJson">구상 파일 저장</button>
+  <button id="importBtn">구상 파일 불러오기</button>
+  <input type="file" id="importFile" accept=".json" hidden>
+  <p class="hint">작업 내용은 이 브라우저에 자동 저장돼요.<br>방향키: 1cm 이동 (Shift: 10cm) · Delete: 삭제 · Ctrl+D: 복제</p>
+</aside>
+<main id="main"><div id="stage"><div id="floor"></div><div id="wall"><canvas class="grid" id="grid"></canvas><div id="eye"><span></span></div><svg id="person" viewBox="0 0 40 170"><g fill="#444"><circle cx="20" cy="11" r="10"/><path d="M8 26h24q5 0 5 6v52h-6v-45h-2v126h-8v-72h-2v72h-8v-126h-2v45h-6v-52q0-6 5-6z"/></g></svg></div></div></main>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='exhibitSim.v1';
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||{cur:0,walls:[{name:'메인 벽',w:600,h:300,color:'#f8f7f4',items:[]}]};
+let sel=null, scale=1;
+const W=()=>S.walls[S.cur];
+const uid=()=>Math.random().toString(36).slice(2,9);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장 공간이 부족해요. 이미지 크기를 줄이거나 구상 파일로 내보내 주세요.')}}
+
+function fit(){
+  const m=$('main'), w=W();
+  const floorH=40;
+  scale=Math.min((m.clientWidth-80)/w.w,(m.clientHeight-80-floorH)/w.h);
+  const st=$('stage'); st.style.width=w.w*scale+'px'; st.style.height=(w.h*scale+floorH)+'px';
+  Object.assign($('wall').style,{width:w.w*scale+'px',height:w.h*scale+'px',background:w.color});
+  Object.assign($('floor').style,{left:'-30px',right:'-30px',top:w.h*scale+'px',height:floorH+'px'});
+}
+function drawGrid(){
+  const c=$('grid'),w=W(); c.width=w.w*scale; c.height=w.h*scale;
+  c.style.display=$('showGrid').checked?'block':'none';
+  const g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+  for(let x=0;x<=w.w;x+=10){g.strokeStyle=x%100?'rgba(0,0,0,.05)':'rgba(0,0,0,.15)';g.beginPath();g.moveTo(x*scale,0);g.lineTo(x*scale,c.height);g.stroke()}
+  for(let y=0;y<=w.h;y+=10){g.strokeStyle=y%100?'rgba(0,0,0,.05)':'rgba(0,0,0,.15)';const py=c.height-y*scale;g.beginPath();g.moveTo(0,py);g.lineTo(c.width,py);g.stroke()}
+  g.fillStyle='rgba(0,0,0,.35)';g.font='10px sans-serif';
+  for(let x=100;x<w.w;x+=100)g.fillText(x/100+'m',x*scale+2,c.height-3);
+  for(let y=100;y<w.h;y+=100)g.fillText(y/100+'m',2,c.height-y*scale-3);
+}
+function drawGuides(){
+  const w=W(),eh=+$('eyeH').value,e=$('eye');
+  e.style.display=$('showEye').checked&&eh<w.h?'block':'none';
+  Object.assign(e.style,{top:(w.h-eh)*scale+'px',width:w.w*scale+'px'});
+  e.querySelector('span').textContent='눈높이 '+eh+'cm';
+  const p=$('person'),ph=+$('pH').value;
+  p.style.display=$('showPerson').checked?'block':'none';
+  Object.assign(p.style,{height:ph*scale+'px',width:ph*scale*40/170+'px',left:'10px',top:(w.h-ph)*scale+'px'});
+}
+function render(){
+  fit();drawGrid();drawGuides();
+  document.querySelectorAll('.item,.dim').forEach(n=>n.remove());
+  const wall=$('wall'),w=W();
+  w.items.forEach(it=>{
+    const d=document.createElement('div');d.className='item'+(sel===it.id?' sel':'');
+    Object.assign(d.style,{left:it.x*scale+'px',top:(w.h-it.y-it.h)*scale+'px',width:it.w*scale+'px',height:it.h*scale+'px',
+      backgroundColor:it.color,backgroundImage:it.img?`url(${it.img})`:'',
+      border:it.frame?Math.max(2,it.frame*scale)+'px solid '+(it.frameColor||'#222'):'none'});
+    if(!it.img)d.innerHTML=`<span class="lbl">${esc(it.name||'작품')}</span>`;
+    const h=document.createElement('div');h.className='h';d.appendChild(h);
+    d.onpointerdown=e=>startDrag(e,it,e.target===h);
+    wall.appendChild(d);
+    if(sel===it.id){
+      const lab=document.createElement('div');lab.className='dim';
+      lab.style.left=it.x*scale+'px';lab.style.top=((w.h-it.y-it.h)*scale-18)+'px';
+      lab.textContent=`${it.w}×${it.h}cm · 바닥에서 ${it.y}cm · 중심높이 ${Math.round(it.y+it.h/2)}cm · 왼쪽 ${it.x}cm`;
+      wall.appendChild(lab);
+    }
+  });
+  renderSide();
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderSide(){
+  const ws=$('wallSel');ws.innerHTML=S.walls.map((w,i)=>`<option value="${i}" ${i==S.cur?'selected':''}>${esc(w.name)} (${w.w}×${w.h})</option>`).join('');
+  const w=W();$('wName').value=w.name;$('wW').value=w.w;$('wH').value=w.h;$('wColor').value=w.color;
+  $('list').innerHTML=w.items.map(it=>`<div data-id="${it.id}" class="${sel===it.id?'on':''}"><span>${esc(it.name||'작품')}</span><span>${it.w}×${it.h}</span></div>`).join('')||'<span class="hint">아직 없어요</span>';
+  $('list').querySelectorAll('div').forEach(d=>d.onclick=()=>{sel=d.dataset.id;render()});
+  const it=w.items.find(i=>i.id===sel),b=$('selBox');
+  if(!it){b.innerHTML='<span class="hint">작품을 클릭하세요</span>';return}
+  b.innerHTML=`<label>제목</label><input type="text" data-k="name" value="${esc(it.name||'')}">
+  <div class="row"><div><label>가로</label><input type="number" data-k="w" value="${it.w}"></div><div><label>세로</label><input type="number" data-k="h" value="${it.h}"></div></div>
+  <div class="row"><div><label>왼쪽에서 (cm)</label><input type="number" data-k="x" value="${it.x}"></div><div><label>바닥에서 (cm)</label><input type="number" data-k="y" value="${it.y}"></div></div>
+  <div class="row"><div><label>액자 두께 (cm)</label><input type="number" data-k="frame" value="${it.frame||0}"></div><div><label>액자 색</label><input type="color" data-k="frameColor" value="${it.frameColor||'#222222'}" style="width:100%;height:30px"></div></div>
+  <label>메모</label><input type="text" data-k="memo" value="${esc(it.memo||'')}" placeholder="재료, 가격, 아이디어…">
+  <div class="row"><button id="cEye">눈높이 중앙 정렬</button><button id="cH">가로 중앙</button></div>
+  <div class="row"><button id="dup">복제</button><button class="danger" id="del">삭제</button></div>`;
+  b.querySelectorAll('[data-k]').forEach(inp=>inp.onchange=()=>{const k=inp.dataset.k;it[k]=inp.type==='number'?+inp.value:inp.value;save();render()});
+  $('cEye').onclick=()=>{it.y=Math.round(+$('eyeH').value-it.h/2);save();render()};
+  $('cH').onclick=()=>{it.x=Math.round((w.w-it.w)/2);save();render()};
+  $('dup').onclick=dup;$('del').onclick=del;
+}
+function startDrag(e,it,resize){
+  e.preventDefault();e.stopPropagation();sel=it.id;
+  const sx=e.clientX,sy=e.clientY,o={...it},snap=$('snap').checked?5:1,ratio=o.w/o.h;
+  const mv=ev=>{
+    const dx=(ev.clientX-sx)/scale,dy=(ev.clientY-sy)/scale,r=v=>Math.round(v/snap)*snap;
+    if(resize){it.w=Math.max(5,r(o.w+dx));it.h=ev.shiftKey||it.img?Math.round(it.w/ratio):Math.max(5,r(o.h+dy));it.y=o.y+o.h-it.h}
+    else{it.x=r(o.x+dx);it.y=r(o.y-dy)}
+    render();
+  };
+  const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);save();render()};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);render();
+}
+function readImg(file,cb){
+  const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
+    const m=900,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    cb(c.toDataURL('image/jpeg',.82),im.width/im.height)};im.src=fr.result};fr.readAsDataURL(file);
+}
+function addItem(o){const w=W();const it={id:uid(),name:'',w:50,h:70,color:'#c9b8a6',frame:0,...o};
+  if(it.x==null)it.x=Math.round((w.w-it.w)/2);if(it.y==null)it.y=Math.max(0,Math.round(+$('eyeH').value-it.h/2));
+  w.items.push(it);sel=it.id;save();render()}
+$('addItem').onclick=()=>{
+  const f=$('iImg').files[0],base={name:$('iName').value,w:+$('iW').value||50,h:+$('iH').value||50,color:$('iColor').value};
+  if(f)readImg(f,(src,ar)=>{addItem({...base,img:src,h:Math.round(base.w/ar)});$('iImg').value=''});else addItem(base);
+  $('iName').value='';
+};
+$('main').ondragover=e=>e.preventDefault();
+$('main').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f||!f.type.startsWith('image'))return;
+  const r=$('wall').getBoundingClientRect(),w=+$('iW').value||50;
+  readImg(f,(src,ar)=>{const h=Math.round(w/ar);addItem({name:f.name.replace(/\.\w+$/,''),img:src,w,h,x:Math.round((e.clientX-r.left)/scale-w/2),y:Math.round(W().h-(e.clientY-r.top)/scale-h/2)})})};
+function dup(){const it=W().items.find(i=>i.id===sel);if(it)addItem({...it,id:uid(),x:it.x+it.w+10})}
+function del(){const w=W();w.items=w.items.filter(i=>i.id!==sel);sel=null;save();render()}
+$('wall').onpointerdown=()=>{sel=null;render()};
+addEventListener('keydown',e=>{
+  if(/INPUT|SELECT/.test(document.activeElement.tagName))return;
+  const it=W().items.find(i=>i.id===sel);if(!it)return;const s=e.shiftKey?10:1;
+  const mv={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];
+  if(mv){it.x+=mv[0];it.y+=mv[1];e.preventDefault();save();render()}
+  else if(e.key==='Delete'||e.key==='Backspace')del();
+  else if((e.ctrlKey||e.metaKey)&&e.key==='d'){e.preventDefault();dup()}
+});
+$('wallSel').onchange=e=>{S.cur=+e.target.value;sel=null;save();render()};
+$('addWall').onclick=()=>{S.walls.push({name:'벽 '+(S.walls.length+1),w:400,h:300,color:'#f8f7f4',items:[]});S.cur=S.walls.length-1;save();render()};
+$('delWall').onclick=()=>{if(S.walls.length<2)return alert('벽이 하나는 있어야 해요');if(confirm('이 벽과 작품을 삭제할까요?')){S.walls.splice(S.cur,1);S.cur=0;save();render()}};
+[['wName','name',0],['wW','w',1],['wH','h',1],['wColor','color',0]].forEach(([id,k,n])=>$(id).onchange=e=>{W()[k]=n?Math.max(10,+e.target.value):e.target.value;save();render()});
+['showPerson','showEye','showGrid','pH','eyeH'].forEach(id=>$(id).oninput=render);
+addEventListener('resize',render);
+$('exportJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='전시구상.json';a.click()};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{S=JSON.parse(t);sel=null;save();render()})};
+$('exportPng').onclick=async()=>{
+  const w=W(),k=4,c=document.createElement('canvas');c.width=w.w*k;c.height=w.h*k;const g=c.getContext('2d');
+  g.fillStyle=w.color;g.fillRect(0,0,c.width,c.height);
+  for(const it of w.items){const x=it.x*k,y=(w.h-it.y-it.h)*k,iw=it.w*k,ih=it.h*k;
+    g.shadowColor='rgba(0,0,0,.25)';g.shadowBlur=12;g.shadowOffsetY=6;g.fillStyle=it.color;g.fillRect(x,y,iw,ih);g.shadowColor='transparent';
+    if(it.img){const im=new Image();im.src=it.img;await im.decode();const ar=im.width/im.height,br=iw/ih;let sw=im.width,sh=im.height,sx=0,sy=0;
+      if(ar>br){sw=sh*br;sx=(im.width-sw)/2}else{sh=sw/br;sy=(im.height-sh)/2}g.drawImage(im,sx,sy,sw,sh,x,y,iw,ih)}
+    if(it.frame){const f=it.frame*k;g.strokeStyle=it.frameColor||'#222';g.lineWidth=f;g.strokeRect(x+f/2,y+f/2,iw-f,ih-f)}
+    g.fillStyle='#333';g.font=`${3*k}px sans-serif`;g.fillText(`${it.name||''} ${it.w}×${it.h}`,x,y+ih+4*k)}
+  if($('showPerson').checked){const ph=+$('pH').value,svg=new XMLSerializer().serializeToString($('person')),im=new Image();
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"'));await im.decode();
+    g.globalAlpha=.55;g.drawImage(im,10*k/scale*0+10*k,(w.h-ph)*k,ph*40/170*k,ph*k);g.globalAlpha=1}
+  const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(w.name||'wall')+'.png';a.click();
+};
+render();
+</script>
+</body>
+</html>
