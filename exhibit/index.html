@@ -37,6 +37,17 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
 #cutModal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9}
 #cutBox{background:#fff;border-radius:12px;padding:18px;width:min(720px,94vw);max-height:94vh;overflow:auto}
 #cutPrev{max-width:100%;max-height:52vh;display:block;margin:10px auto;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px}
+#wallTag{position:absolute;top:0;left:0;right:0;background:#555;color:#fff;font-size:11px;text-align:center;padding:2px;pointer-events:none}
+#view3d{position:fixed;inset:0;background:#e3e0da;z-index:8;display:none}
+#v3bar{position:absolute;top:0;left:0;right:0;background:#fff;border-bottom:1px solid #ddd;padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;z-index:2}
+#v3bar select{width:auto}#v3bar input[type=range]{width:110px}
+#v3stage{position:absolute;inset:50px 0 0 0;perspective:1800px;overflow:hidden}
+#room{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
+.face{position:absolute;transform-style:preserve-3d;background-image:linear-gradient(rgba(0,0,0,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.06) 1px,transparent 1px);box-shadow:inset 0 0 60px rgba(0,0,0,.08)}
+.face .it{position:absolute;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;font-size:10px}
+.face .stand{transform-origin:50% 100%;transform:rotateX(-90deg)}
+.face .foot{position:absolute;background:rgba(0,0,0,.18);border-radius:4px;filter:blur(3px)}
+.face .ftag{position:absolute;left:6px;top:4px;font-size:11px;color:rgba(0,0,0,.4)}
 </style>
 </head>
 <body>
@@ -54,6 +65,8 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
   <label>벽 색</label><input type="color" id="wColor" style="width:100%;height:30px">
   <button class="danger" id="delWall">이 벽 삭제</button>
 
+  <button id="addFloor" style="width:100%">+ 바닥면 추가 (작품 바닥 배치용)</button>
+  <button class="primary" id="open3d" style="width:100%;margin-top:8px">🧊 3면도로 보기</button>
   <h2>보기</h2>
   <div class="chk"><input type="checkbox" id="showPerson" checked> 사람 실루엣 (키 <input type="number" id="pH" value="165" style="width:60px;padding:2px">cm)</div>
   <div class="chk"><input type="checkbox" id="showEye" checked> 눈높이선 (<input type="number" id="eyeH" value="150" style="width:60px;padding:2px">cm)</div>
@@ -96,7 +109,17 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
   <canvas id="cutPrev"></canvas><p id="cutMsg" class="hint"></p>
   <div class="row"><button onclick="closeCut(false)">취소</button><button class="primary" id="cutOk" onclick="closeCut(true)">이걸로 벽에 올리기</button></div>
 </div></div>
-<main id="main"><div id="stage"><div id="floor"></div><div id="wall"><canvas class="grid" id="grid"></canvas><div id="eye"><span></span></div><svg id="person" viewBox="0 0 40 170"><g fill="#444"><circle cx="20" cy="11" r="10"/><path d="M8 26h24q5 0 5 6v52h-6v-45h-2v126h-8v-72h-2v72h-8v-126h-2v45h-6v-52q0-6 5-6z"/></g></svg></div></div></main>
+<div id="view3d"><div id="v3bar"><b>🧊 3면도</b>
+ 정면벽 <select id="v3main"></select>
+ 옆벽 <select id="v3side"></select><select id="v3dir"><option value="left">왼쪽</option><option value="right">오른쪽</option></select>
+ 바닥 <select id="v3floor"></select>
+ 좌우 <input type="range" id="v3yaw" min="-70" max="70" value="25">
+ 위아래 <input type="range" id="v3pitch" min="-5" max="80" value="12">
+ 확대 <input type="range" id="v3zoom" min="40" max="200" value="100">
+ <button data-p="0,5">정면</button><button data-p="30,12">코너</button><button data-p="0,75">위에서</button>
+ <button id="v3close" class="primary">닫고 편집</button></div>
+ <div id="v3stage"><div id="room"></div></div></div>
+<main id="main"><div id="stage"><div id="floor"></div><div id="wall"><canvas class="grid" id="grid"></canvas><div id="eye"><span></span></div><div id="wallTag">▲ 메인벽 쪽 (위에서 내려다본 바닥)</div><svg id="person" viewBox="0 0 40 170"><g fill="#444"><circle cx="20" cy="11" r="10"/><path d="M8 26h24q5 0 5 6v52h-6v-45h-2v126h-8v-72h-2v72h-8v-126h-2v45h-6v-52q0-6 5-6z"/></g></svg></div></div></main>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -127,11 +150,12 @@ function drawGrid(){
 }
 function drawGuides(){
   const w=W(),eh=+$('eyeH').value,e=$('eye');
-  e.style.display=$('showEye').checked&&eh<w.h?'block':'none';
+  const F=w.kind==='floor';$('wallTag').style.display=F?'block':'none';$('floor').style.display=F?'none':'block';
+  e.style.display=!F&&$('showEye').checked&&eh<w.h?'block':'none';
   Object.assign(e.style,{top:(w.h-eh)*scale+'px',width:w.w*scale+'px'});
   e.querySelector('span').textContent='눈높이 '+eh+'cm';
   const p=$('person'),ph=+$('pH').value;
-  p.style.display=$('showPerson').checked?'block':'none';
+  p.style.display=!F&&$('showPerson').checked?'block':'none';
   Object.assign(p.style,{height:ph*scale+'px',width:ph*scale*40/170+'px',left:'10px',top:(w.h-ph)*scale+'px'});
 }
 function render(){
@@ -150,7 +174,7 @@ function render(){
     if(sel===it.id){
       const lab=document.createElement('div');lab.className='dim';
       lab.style.left=it.x*scale+'px';lab.style.top=((w.h-it.y-it.h)*scale-18)+'px';
-      lab.textContent=`${it.w}×${it.h}cm · 바닥에서 ${it.y}cm · 중심높이 ${Math.round(it.y+it.h/2)}cm · 왼쪽 ${it.x}cm`;
+      lab.textContent=w.kind==='floor'?`${it.w}×${it.h}cm(바닥면) · 높이 ${it.z||100}cm · 왼쪽 ${it.x}cm · 벽에서 ${w.h-it.y-it.h}cm`:`${it.w}×${it.h}cm · 바닥에서 ${it.y}cm · 중심높이 ${Math.round(it.y+it.h/2)}cm · 왼쪽 ${it.x}cm`;
       wall.appendChild(lab);
     }
   });
@@ -158,22 +182,24 @@ function render(){
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function renderSide(){
-  const ws=$('wallSel');ws.innerHTML=S.walls.map((w,i)=>`<option value="${i}" ${i==S.cur?'selected':''}>${esc(w.name)} (${w.w}×${w.h})</option>`).join('');
+  const ws=$('wallSel');ws.innerHTML=S.walls.map((w,i)=>`<option value="${i}" ${i==S.cur?'selected':''}>${w.kind==='floor'?'⬜ ':''}${esc(w.name)} (${w.w}×${w.h})</option>`).join('');
   const w=W();$('wName').value=w.name;$('wW').value=w.w;$('wH').value=w.h;$('wColor').value=w.color;
   $('list').innerHTML=w.items.map(it=>`<div data-id="${it.id}" class="${sel===it.id?'on':''}"><span>${esc(it.name||'작품')}</span><span>${it.w}×${it.h}</span></div>`).join('')||'<span class="hint">아직 없어요</span>';
   $('list').querySelectorAll('div').forEach(d=>d.onclick=()=>{sel=d.dataset.id;render()});
   const it=w.items.find(i=>i.id===sel),b=$('selBox');
   if(!it){b.innerHTML='<span class="hint">작품을 클릭하세요</span>';return}
+  const isF=w.kind==='floor';
   b.innerHTML=`<label>제목</label><input type="text" data-k="name" value="${esc(it.name||'')}">
-  <div class="row"><div><label>가로</label><input type="number" data-k="w" value="${it.w}"></div><div><label>세로</label><input type="number" data-k="h" value="${it.h}"></div></div>
-  <div class="row"><div><label>왼쪽에서 (cm)</label><input type="number" data-k="x" value="${it.x}"></div><div><label>바닥에서 (cm)</label><input type="number" data-k="y" value="${it.y}"></div></div>
+  <div class="row"><div><label>가로</label><input type="number" data-k="w" value="${it.w}"></div><div><label>${isF?'깊이':'세로'}</label><input type="number" data-k="h" value="${it.h}"></div></div>
+  ${isF?`<label>높이 (cm, 세워진 높이)</label><input type="number" data-k="z" value="${it.z||100}">`:''}
+  <div class="row"><div><label>왼쪽에서 (cm)</label><input type="number" data-k="x" value="${it.x}"></div><div><label>${isF?'앞쪽 끝에서':'바닥에서'} (cm)</label><input type="number" data-k="y" value="${it.y}"></div></div>
   <div class="row"><div><label>액자 두께 (cm)</label><input type="number" data-k="frame" value="${it.frame||0}"></div><div><label>액자 색</label><input type="color" data-k="frameColor" value="${it.frameColor||'#222222'}" style="width:100%;height:30px"></div></div>
   <label>메모</label><input type="text" data-k="memo" value="${esc(it.memo||'')}" placeholder="재료, 가격, 아이디어…">
-  <div class="row"><button id="cEye">눈높이 중앙 정렬</button><button id="cH">가로 중앙</button></div>
+  <div class="row">${isF?'':'<button id="cEye">눈높이 중앙 정렬</button>'}<button id="cH">가로 중앙</button></div>
   <button id="reimg" style="width:100%">이미지 바꾸기 / 다시 누끼</button>
   <div class="row"><button id="dup">복제</button><button class="danger" id="del">삭제</button></div>`;
   b.querySelectorAll('[data-k]').forEach(inp=>inp.onchange=()=>{const k=inp.dataset.k;it[k]=inp.type==='number'?+inp.value:inp.value;save();render()});
-  $('cEye').onclick=()=>{it.y=Math.round(+$('eyeH').value-it.h/2);save();render()};
+  if($('cEye'))$('cEye').onclick=()=>{it.y=Math.round(+$('eyeH').value-it.h/2);save();render()};
   $('cH').onclick=()=>{it.x=Math.round((w.w-it.w)/2);save();render()};
   $('dup').onclick=dup;$('reimg').onclick=()=>{const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>readImg(f.files[0],(src,ar,cut)=>{it.img=src;it.cut=cut;it.h=Math.round(it.w/ar);save();render()});f.click()};$('del').onclick=del;
 }
@@ -253,8 +279,8 @@ async function runCut(){
 function closeCut(ok){const C=CUT;$('cutModal').style.display='none';CUT=null;if(!ok||!C.out)return;
   const o=C.out,url=C.mode==='none'?o.toDataURL('image/jpeg',.85):o.toDataURL('image/png');
   C.cb(url,o.width/o.height,C.mode!=='none')}
-function addItem(o){const w=W();const it={id:uid(),name:'',w:50,h:70,color:'#c9b8a6',frame:0,...o};
-  if(it.x==null)it.x=Math.round((w.w-it.w)/2);if(it.y==null)it.y=Math.max(0,Math.round(+$('eyeH').value-it.h/2));
+function addItem(o){const w=W();const it={id:uid(),name:'',w:50,h:70,color:'#c9b8a6',frame:0,...o};if(w.kind==='floor'){it.z=it.z||it.h;it.h=Math.min(it.w,it.h)}
+  if(it.x==null)it.x=Math.round((w.w-it.w)/2);if(it.y==null)it.y=w.kind==='floor'?Math.round((w.h-it.h)/2):Math.max(0,Math.round(+$('eyeH').value-it.h/2));
   w.items.push(it);sel=it.id;save();render()}
 $('addItem').onclick=()=>{
   const f=$('iImg').files[0],base={name:$('iName').value,w:+$('iW').value||50,h:+$('iH').value||50,color:$('iColor').value};
@@ -301,6 +327,52 @@ $('exportPng').onclick=async()=>{
 };
 document.querySelectorAll('#cutModes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('tol').oninput=runCut;$('holes').onchange=runCut;$('crop').onchange=runCut;
+/* ---------- 3면도 ---------- */
+$('addFloor').onclick=()=>{const m=S.walls.find(w=>w.kind!=='floor')||W();S.walls.push({kind:'floor',name:'바닥',w:m.w,h:400,color:'#d8d2c8',items:[]});S.cur=S.walls.length-1;save();render()};
+function opts(el,filter,v,none){el.innerHTML=(none?'<option value="-1">없음</option>':'')+S.walls.map((w,i)=>filter(w)?`<option value="${i}">${esc(w.name)}</option>`:'').join('');el.value=v}
+function open3d(){
+  const V=S.view=S.view||{};const walls=S.walls.map((w,i)=>[w,i]),vw=walls.filter(([w])=>w.kind!=='floor'),fl=walls.filter(([w])=>w.kind==='floor');
+  if(V.main==null||!S.walls[V.main]||S.walls[V.main].kind==='floor')V.main=S.walls[S.cur].kind!=='floor'?S.cur:vw[0][1];
+  if(V.side==null||!S.walls[V.side])V.side=(vw.find(([w,i])=>i!=V.main)||[0,-1])[1];
+  if(V.floor==null||!S.walls[V.floor])V.floor=fl.length?fl[0][1]:-1;
+  opts($('v3main'),w=>w.kind!=='floor',V.main);opts($('v3side'),w=>w.kind!=='floor',V.side,1);opts($('v3floor'),w=>w.kind==='floor',V.floor,1);
+  $('v3dir').value=V.dir||'left';$('view3d').style.display='block';draw3d();
+}
+function faceEl(w,k,cls){const f=document.createElement('div');f.className='face';
+  Object.assign(f.style,{width:w.w*k+'px',height:w.h*k+'px',backgroundColor:w.color,backgroundSize:`${10*k}px ${10*k}px`});
+  f.innerHTML=`<span class="ftag">${esc(w.name)} ${w.w}×${w.h}</span>`;
+  const isF=w.kind==='floor';
+  w.items.forEach(it=>{const top=(w.h-it.y-it.h)*k;
+    const look=d=>{Object.assign(d.style,{backgroundColor:it.cut?'transparent':it.color,backgroundImage:it.img?`url(${it.img})`:'',backgroundSize:it.cut?'100% 100%':'cover',
+      filter:it.cut?'drop-shadow(1px 3px 3px rgba(0,0,0,.35))':'',boxShadow:it.cut?'':'1px 3px 6px rgba(0,0,0,.3)',border:it.frame?Math.max(1,it.frame*k)+'px solid '+(it.frameColor||'#222'):''});
+      if(!it.img)d.textContent=it.name||''};
+    if(isF){const ft=document.createElement('div');ft.className='foot';Object.assign(ft.style,{left:it.x*k+'px',top:top+'px',width:it.w*k+'px',height:it.h*k+'px'});f.appendChild(ft);
+      const z=(it.z||100)*k,d=document.createElement('div');d.className='it stand';look(d);
+      Object.assign(d.style,{left:it.x*k+'px',top:(top+it.h*k/2-z)+'px',width:it.w*k+'px',height:z+'px'});f.appendChild(d)}
+    else{const d=document.createElement('div');d.className='it';look(d);Object.assign(d.style,{left:it.x*k+'px',top:top+'px',width:it.w*k+'px',height:it.h*k+'px'});f.appendChild(d)}
+  });return f}
+function draw3d(){
+  const V=S.view;V.main=+$('v3main').value;V.side=+$('v3side').value;V.floor=+$('v3floor').value;V.dir=$('v3dir').value;save();
+  const M=S.walls[V.main],SD=S.walls[V.side],FL=S.walls[V.floor];
+  const D=FL?FL.h:SD?SD.w:300,st=$('v3stage'),room=$('room');
+  const k=Math.min(st.clientWidth/(M.w+D*.8),st.clientHeight/(M.h+D*.6))*.75*$('v3zoom').value/100;
+  room.innerHTML='';Object.assign(room.style,{width:M.w*k+'px',height:M.h*k+'px',marginLeft:-M.w*k/2+'px',marginTop:-M.h*k/2+'px',
+    transformOrigin:`${M.w*k/2}px ${M.h*k/2}px ${D*k/2}px`,transform:`translateZ(${-D*k/2}px) rotateX(${-$('v3pitch').value}deg) rotateY(${-$('v3yaw').value}deg)`});
+  const m=faceEl(M,k);m.style.left=m.style.top='0';room.appendChild(m);
+  if(SD){const f=faceEl(SD,k),L=V.dir==='left';
+    Object.assign(f.style,{top:(M.h-SD.h)*k+'px',left:L?-SD.w*k+'px':M.w*k+'px',transformOrigin:L?'100% 0':'0 0',transform:`rotateY(${L?90:-90}deg)`});room.appendChild(f)}
+  const fw=FL||{kind:'floor',name:'바닥',w:M.w,h:D,color:'#cfc9bf',items:[]},f=faceEl(fw,k);
+  Object.assign(f.style,{top:M.h*k+'px',left:'0',transformOrigin:'50% 0',transform:'rotateX(90deg)'});
+  // 사람 실루엣
+  if($('showPerson').checked){const ph=+$('pH').value,p=document.createElement('div');p.className='it stand';
+    p.innerHTML=$('person').outerHTML.replace('id="person"','style="width:100%;height:100%;opacity:.6"');
+    Object.assign(p.style,{left:(V.dir==='right'?M.w-50:20)*k+'px',top:(D*.35*k-ph*k)+'px',width:ph*40/170*k+'px',height:ph*k+'px'});f.appendChild(p)}
+  room.appendChild(f);
+}
+$('open3d').onclick=open3d;$('v3close').onclick=()=>{$('view3d').style.display='none';render()};
+['v3main','v3side','v3dir','v3floor'].forEach(id=>$(id).onchange=draw3d);['v3yaw','v3pitch','v3zoom'].forEach(id=>$(id).oninput=draw3d);
+document.querySelectorAll('#v3bar [data-p]').forEach(b=>b.onclick=()=>{const [y,p]=b.dataset.p.split(',');$('v3yaw').value=y;$('v3pitch').value=p;draw3d()});
+addEventListener('resize',()=>{if($('view3d').style.display==='block')draw3d()});
 render();
 </script>
 </body>
