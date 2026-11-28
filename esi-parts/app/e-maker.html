@@ -17,7 +17,7 @@
 body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.5;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
 .app{max-width:1200px;margin:0 auto;display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(340px,1fr);align-items:start}
-@media (min-width:700px){.stage{position:sticky;top:12px}.board{max-width:min(100%,calc(100vh - 210px))}.board.wide{max-width:100%}}
+@media (min-width:700px){.stage{position:sticky;top:12px}.board{max-width:min(100%,calc(100vh - 210px))}.board.tall{max-width:min(100%,calc((100vh - 210px) * .5625))}}
 @media (max-width:699px){.app{grid-template-columns:minmax(0,1fr)}}
 header{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 h1{font-family:var(--f-display);font-weight:400;font-size:32px;margin:0}
@@ -70,7 +70,7 @@ button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid va
 #shapeGrid .tile,#matGrid .tile{flex:0 0 68px;scroll-snap-align:start}
 /* 배경 영역 고르기 */
 .cropSheet{position:fixed;inset:0;z-index:50;background:rgba(30,27,36,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;color:#fff}
-.cropSheet canvas{width:min(92vw,560px);border-radius:12px;touch-action:none;background:#000;box-shadow:0 0 0 2px #fff}
+.cropSheet canvas{width:auto;height:auto;max-width:min(92vw,560px);max-height:58vh;border-radius:12px;touch-action:none;background:#000;box-shadow:0 0 0 2px #fff}
 .cropSheet .seg button{color:#fff}.cropSheet .seg{background:rgba(255,255,255,.15)}
 .cropSheet .seg button[aria-pressed="true"]{background:#fff;color:#3a3542}
 .cropSheet .zoom{display:flex;align-items:center;gap:8px;width:min(92vw,560px)}.cropSheet .zoom input{flex:1}
@@ -114,7 +114,10 @@ input[type=text]{font:inherit;padding:8px 10px;border-radius:10px;border:1px sol
   /* 메뉴를 쓰는 중(아래로 내림): 캔버스+탭이 화면의 절반 정도 */
   html.compact .board{max-width:clamp(160px,calc(50vh - 150px),100%)}
   @supports (height:100svh){html.compact .board{max-width:clamp(160px,calc(50svh - 150px),100%)}}
-  .board.wide,html.compact .board.wide{max-width:100%}
+  .board.tall{max-width:clamp(140px,calc((100vh - 260px) * .5625),100%)}
+  @supports (height:100svh){.board.tall{max-width:clamp(140px,calc((100svh - 260px) * .5625),100%)}}
+  html.compact .board.tall{max-width:clamp(100px,calc((50vh - 150px) * .5625),100%)}
+  @supports (height:100svh){html.compact .board.tall{max-width:clamp(100px,calc((50svh - 150px) * .5625),100%)}}
   html.compact .ctrl .check{display:none}
   .ctrl>.mini{grid-column:1/-1}
   html.compact .ctrl>.mini{grid-column:2;grid-row:1;justify-self:end}
@@ -309,7 +312,7 @@ html[data-skin="linen"] .layerBtn,html[data-skin="linen"] .undoBar button{font-f
         <button class="btn small" id="bgReCrop" hidden>보여줄 영역 다시 고르기</button>
       </div>
       <div class="row"><span class="label">화면 비율</span>
-        <div class="seg" id="ratioSeg"><button data-r="sq" aria-pressed="true">정사각</button><button data-r="wide" aria-pressed="false">16:9</button></div>
+        <div class="seg" id="ratioSeg"><button data-r="sq" aria-pressed="true">정사각</button><button data-r="tall" aria-pressed="false">9:16 세로</button></div>
       </div>
       <p class="hint">배경 사진을 찍으면 E씨 뒤에 깔려요. 손·발·입·몸통을 옮기고 키워서 자리를 잡은 뒤 저장하세요.</p>
       <div class="row">
@@ -432,9 +435,9 @@ function defaults(){const P=k=>({x:MX(PARTS[k].x),y:MY(PARTS[k].y),scale:K,rot:0
 let st=defaults();
 
 /* ---------- 그리기 ---------- */
-var OX=0,VW=1000;
-function xf(c,o,k,flip){c.setTransform(k,0,0,k,k*OX,0);c.translate(o.x,o.y);c.rotate(o.rot);c.scale(o.scale,o.scale);}
-function drawMat(c,k){const m=mats[st.mat];c.save();c.setTransform(k,0,0,k,k*OX,0);
+var OX=0,OY=0,VW=1000,VH=1000;
+function xf(c,o,k,flip){c.setTransform(k,0,0,k,k*OX,k*OY);c.translate(o.x,o.y);c.rotate(o.rot);c.scale(o.scale,o.scale);}
+function drawMat(c,k){const m=mats[st.mat];c.save();c.setTransform(k,0,0,k,k*OX,k*OY);
   if(m.color){c.fillStyle=m.color;c.fillRect(-500,-500,2000,2000);}
   else{const t=st.tex,img=m.img;c.translate(t.x,t.y);c.rotate(t.rot);c.scale(t.scale,t.scale);
     if(st.tile||m.pat){const pat=c.createPattern(img,'repeat');pat.setTransform(new DOMMatrix().translate(-img.width/2,-img.height/2));c.fillStyle=pat;const R=4000/t.scale;c.fillRect(-R,-R,2*R,2*R);}
@@ -486,9 +489,9 @@ function drawMouthType(c,type,o){const P=MPATH[type];
 function drawMouth(c,k){c.save();xf(c,st.mouth,k);drawMouthType(c,st.mouthType,st.mouth);c.restore();}
 function bbox(key){const o=st[key];if(key==='stk')return stkCv?{w:stkCv.width,h:stkCv.height}:null;if(key==='tex'){const m=mats[st.mat];return m.img?{w:m.img.width,h:m.img.height}:null;}
   if(key==='body'&&st.shape!=='artist'){const c=custom.find(x=>x.id===st.shape);return c&&c.w?{w:c.w,h:c.h}:{w:620,h:620};}if(key==='mouth'){const m=PARTS.mouths[st.mouthType];return{w:m.w+30,h:m.h+30};}if(key.startsWith('leg')){const d=footDef(key);return{w:d.w+30,h:d.h+30};}return{w:PARTS[key].w+30,h:PARTS[key].h+30};}
-function render(c,k,showSel){c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,VW,1000);c.setTransform(k,0,0,k,k*OX,0);
-  if(st.bg==='photo'&&bgImg){const r=bgRect();c.drawImage(bgImg,r.x,r.y,r.w,r.h,-OX,0,VW,1000);}
-  else if(st.bg!=='clear'&&st.bg!=='photo'){c.fillStyle=st.bg;c.fillRect(-OX,0,VW,1000);}
+function render(c,k,showSel){c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,VW,VH);c.setTransform(k,0,0,k,k*OX,k*OY);
+  if(st.bg==='photo'&&bgImg){const r=bgRect();c.drawImage(bgImg,r.x,r.y,r.w,r.h,-OX,-OY,VW,VH);}
+  else if(st.bg!=='clear'&&st.bg!=='photo'){c.fillStyle=st.bg;c.fillRect(-OX,-OY,VW,VH);}
   for(const g of st.order){
     if(g==='leg'){drawLimb(c,'legL',st.legColor,k);drawLimb(c,'legR',st.legColor,k);}
     else if(g==='body')drawBody(c,k);
@@ -574,7 +577,7 @@ function hit(pt){
     if(g==='leg'){if(test('legR',pathOf('legR').line))return'legR';if(test('legL',pathOf('legL').line))return'legL';}}
   return null;}
 const ptrs=new Map();let g0=null;
-function cpos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*VW/r.width-OX,y:(e.clientY-r.top)*1000/r.height};}
+function cpos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*VW/r.width-OX,y:(e.clientY-r.top)*VH/r.height-OY};}
 function gstart(){const o=obj(st.sel),a=[...ptrs.values()];
   if(a.length>=2)g0={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),a:Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x),s:o.scale,r:o.rot,cx:(a[0].x+a[1].x)/2,cy:(a[0].y+a[1].y)/2};
   else if(a.length===1)g0={px:a[0].x,py:a[0].y};else g0=null;}
@@ -587,7 +590,7 @@ function grabTarget(pt){const h=hit(pt);
   return null;}
 cv.addEventListener('touchstart',e=>{const r=cv.getBoundingClientRect(),t=e.touches[0];
   if(e.touches.length>1&&ptrs.size){e.preventDefault();return;}
-  const pt={x:(t.clientX-r.left)*VW/r.width-OX,y:(t.clientY-r.top)*1000/r.height};
+  const pt={x:(t.clientX-r.left)*VW/r.width-OX,y:(t.clientY-r.top)*VH/r.height-OY};
   if(grabTarget(pt))e.preventDefault();},{passive:false});
 let tap0=null;
 cv.addEventListener('pointerdown',e=>{const pt=cpos(e);
@@ -792,20 +795,21 @@ $('#bgSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#bgS
   $('#board').classList.toggle('clear',st.bg==='clear');$('#board').style.background=st.bg==='clear'?'':st.bg;draw();};
 let bgImg=null;
 // 화면 비율 적용: 캔버스 폭과 월드 오프셋
-function applyRatio(){const ar=st.ratio==='wide'?16/9:1;VW=Math.round(1000*ar);OX=(VW-1000)/2;if(cv.width!==VW)cv.width=VW;
-  const b=$('#board');b.style.aspectRatio=String(ar);b.classList.toggle('wide',ar>1);
+// 9:16 세로: 월드(0~1000)는 그대로, 위아래로 화면을 늘림. 예전 16:9 저장값도 세로로
+function applyRatio(){if(st.ratio==='wide')st.ratio='tall';const tall=st.ratio==='tall';VW=1000;VH=tall?Math.round(1000*16/9):1000;OX=0;OY=(VH-1000)/2;if(cv.width!==VW)cv.width=VW;if(cv.height!==VH)cv.height=VH;
+  const ar=VW/VH,b=$('#board');b.style.aspectRatio=String(ar);b.classList.toggle('tall',tall);b.classList.remove('wide');
   $$('#ratioSeg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.r===st.ratio));$('#bgReCrop').hidden=!(st.bg==='photo'&&bgImg);}
 // 배경 사진에서 보여줄 부분(사진 픽셀 좌표). 없으면 가운데를 비율에 맞춰 꽉 채움
-function bgRect(){const ar=VW/1000;if(st.bgCrop){const c=st.bgCrop;return{x:c.cx-c.w/2,y:c.cy-c.w/ar/2,w:c.w,h:c.w/ar};}
+function bgRect(){const ar=VW/VH;if(st.bgCrop){const c=st.bgCrop;return{x:c.cx-c.w/2,y:c.cy-c.w/ar/2,w:c.w,h:c.w/ar};}
   const W=bgImg.width,H=bgImg.height;const w=Math.min(W,H*ar);return{x:(W-w)/2,y:(H-w/ar)/2,w,h:w/ar};}
 // 영역 고르기 화면: 캔버스 = 실제로 보일 화면. 사진을 끌어 옮기고, 슬라이더·두 손가락으로 확대
 function openCrop(){if(!bgImg)return;let ratio=st.ratio,c0=st.bgCrop?{...st.bgCrop}:null;
   const el=document.createElement('div');el.className='cropSheet';el.innerHTML=`<div style="font:600 15px var(--f-body)">보여줄 영역을 골라 주세요</div>
-    <div class="seg" id="cR"><button data-r="sq">정사각</button><button data-r="wide">16:9</button></div><canvas id="cC"></canvas>
+    <div class="seg" id="cR"><button data-r="sq">정사각</button><button data-r="tall">9:16 세로</button></div><canvas id="cC"></canvas>
     <div class="zoom"><span>축소</span><input type="range" id="cZ" min="0" max="100" value="0" aria-label="확대"><span>확대</span></div>
     <div class="row"><button class="btn" id="cX">취소</button><button class="btn primary" id="cOk">이 영역으로</button></div>`;
   document.body.appendChild(el);const C=el.querySelector('#cC'),g=C.getContext('2d'),W=bgImg.width,H=bgImg.height;
-  let cr;const ar=()=>ratio==='wide'?16/9:1,maxW=()=>Math.min(W,H*ar()),minW=()=>maxW()*.2;
+  let cr;const ar=()=>ratio==='tall'||ratio==='wide'?9/16:1,maxW=()=>Math.min(W,H*ar()),minW=()=>maxW()*.2;
   const fit=()=>{const w=maxW();cr=c0&&ratio===st.ratio?c0:{cx:W/2,cy:H/2,w};clamp();};
   const clamp=()=>{cr.w=Math.max(minW(),Math.min(maxW(),cr.w));const h=cr.w/ar();cr.cx=Math.max(cr.w/2,Math.min(W-cr.w/2,cr.cx));cr.cy=Math.max(h/2,Math.min(H-h/2,cr.cy));};
   const paint=()=>{const cw=1000,ch=Math.round(1000/ar());if(C.width!==cw||C.height!==ch){C.width=cw;C.height=ch;}const h=cr.w/ar();g.drawImage(bgImg,cr.cx-cr.w/2,cr.cy-h/2,cr.w,h,0,0,cw,ch);
@@ -892,9 +896,9 @@ async function loadBg(f){if(!f)return;try{const url=URL.createObjectURL(f);const
   st.bg='photo';$$('#bgSeg button').forEach(x=>x.setAttribute('aria-pressed','false'));$('#board').classList.remove('clear');$('#board').style.background='';st.bgCrop=null;applyRatio();draw();openCrop();}
   catch(e){toast('이 사진은 열 수 없어요. JPG나 PNG로 골라 주세요.');}}
 $('#bgCam').onchange=e=>{loadBg(e.target.files[0]);e.target.value='';};$('#bgFile').onchange=e=>{loadBg(e.target.files[0]);e.target.value='';};
-function snapshot(size,type){const o=document.createElement('canvas');o.width=Math.round(size*VW/1000);o.height=size;const c=o.getContext('2d');const bg=st.bg;
-  if(type==='image/jpeg'&&bg==='clear'){c.fillStyle='#ffffff';c.fillRect(0,0,o.width,size);}render(c,size/1000,false);return o;}
-$('#save').onclick=async()=>{const o=document.createElement('canvas');o.width=Math.round(2000*VW/1000);o.height=2000;render(o.getContext('2d'),2,false);
+function snapshot(size,type){const o=document.createElement('canvas');o.width=Math.round(size*VW/1000);o.height=Math.round(size*VH/1000);const c=o.getContext('2d');const bg=st.bg;
+  if(type==='image/jpeg'&&bg==='clear'){c.fillStyle='#ffffff';c.fillRect(0,0,o.width,o.height);}render(c,size/1000,false);return o;}
+$('#save').onclick=async()=>{const o=document.createElement('canvas');o.width=Math.round(2000*VW/1000);o.height=Math.round(2000*VH/1000);render(o.getContext('2d'),2,false);
   const blob=await new Promise(r=>o.toBlob(r,'image/png'));const d=new Date(),p2=n=>String(n).padStart(2,'0');
   const fname=`E씨_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.png`;
   let dl=null;try{dl=await window.claude?.use?.('downloads');}catch(e){}
