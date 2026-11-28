@@ -51,6 +51,8 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
 .cbody{padding:10px}.cname{font-weight:bold;border:none!important;padding:2px 0!important;font-size:14px!important}
 .card textarea{width:100%;height:46px;border:1px solid #ddd;border-radius:6px;font-size:12px;padding:5px;margin:6px 0;font-family:inherit;resize:vertical}
 #bGrid.cmp .card textarea{height:80px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:center;justify-content:center}
+.dlgbox{background:#fff;border-radius:12px;padding:18px;width:min(380px,90vw)}.dlgbox p{margin:0 0 12px;font-size:14px;line-height:1.5;white-space:pre-line}.dlgbox input{margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -131,12 +133,29 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
 
 <script>
 const $=id=>document.getElementById(id);
+/* ---------- 앱 안 대화상자 & 파일 저장 (아티팩트 호환) ---------- */
+function ask(msg,o={}){return new Promise(res=>{
+  const bg=document.createElement('div');bg.className='dlg';
+  bg.innerHTML=`<div class="dlgbox"><p></p>${o.input!=null?'<input type="text">':''}<div class="row">${o.ok===false?'':'<button data-r="0">취소</button>'}<button class="primary" data-r="1">${o.okText||'확인'}</button></div></div>`;
+  bg.querySelector('p').textContent=msg;const inp=bg.querySelector('input');if(inp)inp.value=o.input;
+  const done=v=>{bg.remove();res(v)};
+  bg.querySelectorAll('button').forEach(b=>b.onclick=()=>done(b.dataset.r==='1'?(inp?inp.value:true):(inp?null:false)));
+  if(inp)inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value)};
+  document.body.appendChild(bg);(inp||bg.querySelector('.primary')).focus()})}
+const say=m=>ask(m,{ok:false});
+let DL=null;try{window.claude&&claude.use('downloads').then(d=>DL=d).catch(()=>{})}catch(e){}
+async function saveFile(name,data){
+  if(typeof data==='string'&&data.startsWith('data:'))data=await (await fetch(data)).blob();
+  if(DL){try{await DL.save({filename:name,data});toast('저장했어요')}catch(e){if(e&&e.code!=='declined')say('저장하지 못했어요: '+(e.message||e.code))}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+
 const KEY='exhibitSim.v1';
-let S=JSON.parse(localStorage.getItem(KEY)||'null')||{cur:0,walls:[{name:'메인 벽',w:600,h:300,color:'#f8f7f4',items:[]}]};
+let S=(()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}})()||{cur:0,walls:[{name:'메인 벽',w:600,h:300,color:'#f8f7f4',items:[]}]};
 let sel=null, scale=1;
 const W=()=>S.walls[S.cur];
 const uid=()=>Math.random().toString(36).slice(2,9);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장 공간이 부족해요. 이미지 크기를 줄이거나 구상 파일로 내보내 주세요.')}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('저장 공간이 부족해요. 이미지 크기를 줄이거나 구상 파일로 내보내 주세요.')}}
 
 function fit(){
   const m=$('main'), w=W();
@@ -312,11 +331,11 @@ addEventListener('keydown',e=>{
 });
 $('wallSel').onchange=e=>{S.cur=+e.target.value;sel=null;save();render()};
 $('addWall').onclick=()=>{S.walls.push({name:'벽 '+(S.walls.length+1),w:400,h:300,color:'#f8f7f4',items:[]});S.cur=S.walls.length-1;save();render()};
-$('delWall').onclick=()=>{if(S.walls.length<2)return alert('벽이 하나는 있어야 해요');if(confirm('이 벽과 작품을 삭제할까요?')){S.walls.splice(S.cur,1);S.cur=0;save();render()}};
+$('delWall').onclick=async()=>{if(S.walls.length<2)return say('벽이 하나는 있어야 해요');if(await ask('이 벽과 작품을 삭제할까요?',{okText:'삭제'})){S.walls.splice(S.cur,1);S.cur=0;save();render()}};
 [['wName','name',0],['wW','w',1],['wH','h',1],['wColor','color',0]].forEach(([id,k,n])=>$(id).onchange=e=>{W()[k]=n?Math.max(10,+e.target.value):e.target.value;save();render()});
 ['showPerson','showEye','showGrid','pH','eyeH'].forEach(id=>$(id).oninput=render);
 addEventListener('resize',render);
-$('exportJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='전시구상.json';a.click()};
+$('exportJson').onclick=()=>saveFile('전시구상.json',JSON.stringify(S));
 $('importBtn').onclick=()=>$('importFile').click();
 $('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{S=JSON.parse(t);sel=null;save();render()})};
 $('exportPng').onclick=async()=>{
@@ -331,7 +350,7 @@ $('exportPng').onclick=async()=>{
   if($('showPerson').checked){const ph=+$('pH').value,svg=new XMLSerializer().serializeToString($('person')),im=new Image();
     im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"'));await im.decode();
     g.globalAlpha=.55;g.drawImage(im,10*k/scale*0+10*k,(w.h-ph)*k,ph*40/170*k,ph*k);g.globalAlpha=1}
-  const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(w.name||'wall')+'.png';a.click();
+  await saveFile((w.name||'wall')+'.png',await new Promise(r=>c.toBlob(r,'image/png')));
 };
 document.querySelectorAll('#cutModes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('tol').oninput=runCut;$('holes').onchange=runCut;$('crop').onchange=runCut;
@@ -458,7 +477,7 @@ function draw3d(){readBar();const c=$('v3canvas'),st=$('v3stage');st.style.top=$
 // 어떤 상태(walls+view)든 원하는 크기로 그려서 캔버스 반환
 async function renderState(st,V,w,h){await preload(st.walls);const c=document.createElement('canvas');c.width=w;c.height=h;
   if(V.mode==='three'&&st.walls[V.main])render3d(c,buildScene(st.walls,V),V);else render2d(c,st.walls[V.face]||st.walls[0],V);return c}
-function download(c,name){const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=name+'.png';a.click()}
+async function download(c,name){await saveFile(name+'.png',await new Promise(r=>c.toBlob(r,'image/png')))}
 $('open3d').onclick=open3d;$('v3close').onclick=()=>{$('view3d').style.display='none';render()};
 document.querySelectorAll('input[name=v3mode]').forEach(r=>r.onchange=rebuild3d);
 ['v3face','v3main','v3side','v3dir','v3floor'].forEach(id=>$(id).onchange=rebuild3d);['v3yaw','v3pitch','v3zoom'].forEach(id=>$(id).oninput=draw3d);
@@ -476,7 +495,7 @@ const DB=(()=>{let p;const db=()=>p=p||new Promise((r,j)=>{const q=indexedDB.ope
   return{all:()=>tx('readonly',s=>s.getAll()),put:o=>tx('readwrite',s=>s.put(o)),del:id=>tx('readwrite',s=>s.delete(id))}})();
 async function saveSnap(fromView){
   const V=viewDefaults();if(!fromView){V.mode='single';V.face=S.cur}else readBar();
-  const dn=`${fromView&&V.mode==='three'?'3면도':S.walls[V.face].name} 안 ${new Date().toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`;let name=prompt('이 배치의 이름',dn);if(name===null)return;name=name.trim()||dn;
+  const dn=`${fromView&&V.mode==='three'?'3면도':S.walls[V.face].name} 안 ${new Date().toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`;let name=await ask('이 배치의 이름',{input:dn,okText:'저장'});if(name===null)return;name=name.trim()||dn;
   const st={walls:JSON.parse(JSON.stringify(S.walls))},v=JSON.parse(JSON.stringify(viewOpts(V)));
   const thumb=(await renderState(st,v,640,400)).toDataURL('image/jpeg',.85);
   await DB.put({id:uid(),name,memo:'',date:Date.now(),state:st,view:v,thumb});
@@ -504,14 +523,14 @@ async function drawBoard(){
       if(a==='name'||a==='memo')el.onchange=async()=>{s[a]=el.value;await DB.put(s)};
       else el.onclick=async()=>{
         if(a==='toggle'){BSEL.has(s.id)?BSEL.delete(s.id):BSEL.add(s.id);drawBoard()}
-        if(a==='del'&&confirm(`“${s.name}”을 삭제할까요?`)){await DB.del(s.id);drawBoard()}
+        if(a==='del'&&await ask(`“${s.name}”을 삭제할까요?`,{okText:'삭제'})){await DB.del(s.id);drawBoard()}
         if(a==='png')download(await renderState(s.state,s.view,2400,1500),s.name);
-        if(a==='load'&&confirm('지금 작업 중인 배치를 이 저장본으로 바꿀까요?\n(지금 배치를 남기려면 먼저 저장하세요)')){
+        if(a==='load'&&await ask('지금 작업 중인 배치를 이 저장본으로 바꿀까요? (지금 배치를 남기려면 먼저 저장하세요)',{okText:'불러오기'})){
           S.walls=JSON.parse(JSON.stringify(s.state.walls));S.view={...s.view};S.cur=Math.min(s.view.face||0,S.walls.length-1);sel=null;save();render();
           $('board').style.display='none';if(s.view.mode==='three')open3d().then(()=>{document.querySelector('input[name=v3mode][value=three]').checked=true;$('v3yaw').value=s.view.yaw;$('v3pitch').value=s.view.pitch;$('v3zoom').value=s.view.zoom;rebuild3d()})}
       }})});
 }
-$('bCmp').onclick=()=>{if(!BCMP&&BSEL.size<2)return alert('비교할 배치를 2개 이상 골라 주세요 (썸네일 클릭)');BCMP=!BCMP;drawBoard()};
+$('bCmp').onclick=()=>{if(!BCMP&&BSEL.size<2)return say('비교할 배치를 2개 이상 골라 주세요 (썸네일 클릭)');BCMP=!BCMP;drawBoard()};
 $('bClose').onclick=()=>{$('board').style.display='none';BCMP=false};
 $('bPng').onclick=async()=>{
   const list=(await DB.all()).sort((a,b)=>b.date-a.date),items=BSEL.size?list.filter(s=>BSEL.has(s.id)):list;if(!items.length)return;
