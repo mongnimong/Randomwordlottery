@@ -61,7 +61,7 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
 
   <h2>벽 설정</h2>
   <label>벽 선택</label>
-  <div class="row"><select id="wallSel"></select><button id="addWall" style="flex:0">+벽</button></div>
+  <div class="row"><select id="wallSel"></select><button id="addWall" style="flex:0;white-space:nowrap">+ 벽 추가</button></div>
   <label>벽 이름</label><input type="text" id="wName">
   <div class="row">
     <div><label>가로 (cm)</label><input type="number" id="wW"></div>
@@ -153,6 +153,7 @@ async function saveFile(name,data){
 const KEY='exhibitSim.v1';
 let S=(()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}})()||{cur:0,walls:[{name:'메인 벽',w:600,h:300,color:'#f8f7f4',items:[]}]};
 let sel=null, scale=1;
+{const seen={};S.walls.forEach(w=>{let n=w.name||'면',k=n,i=2;while(seen[k])k=n+' '+i++;seen[k]=1;w.name=k})}
 const W=()=>S.walls[S.cur];
 const uid=()=>Math.random().toString(36).slice(2,9);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('저장 공간이 부족해요. 이미지 크기를 줄이거나 구상 파일로 내보내 주세요.')}}
@@ -330,7 +331,7 @@ addEventListener('keydown',e=>{
   else if((e.ctrlKey||e.metaKey)&&e.key==='d'){e.preventDefault();dup()}
 });
 $('wallSel').onchange=e=>{S.cur=+e.target.value;sel=null;save();render()};
-$('addWall').onclick=()=>{S.walls.push({name:'벽 '+(S.walls.length+1),w:400,h:300,color:'#f8f7f4',items:[]});S.cur=S.walls.length-1;save();render()};
+$('addWall').onclick=()=>{S.walls.push({name:'벽 '+(S.walls.filter(w=>w.kind!=='floor').length+1),w:400,h:300,color:'#f8f7f4',items:[]});S.cur=S.walls.length-1;save();render()};
 $('delWall').onclick=async()=>{if(S.walls.length<2)return say('벽이 하나는 있어야 해요');if(await ask('이 벽과 작품을 삭제할까요?',{okText:'삭제'})){S.walls.splice(S.cur,1);S.cur=0;save();render()}};
 [['wName','name',0],['wW','w',1],['wH','h',1],['wColor','color',0]].forEach(([id,k,n])=>$(id).onchange=e=>{W()[k]=n?Math.max(10,+e.target.value):e.target.value;save();render()});
 ['showPerson','showEye','showGrid','pH','eyeH'].forEach(id=>$(id).oninput=render);
@@ -355,7 +356,7 @@ $('exportPng').onclick=async()=>{
 document.querySelectorAll('#cutModes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('tol').oninput=runCut;$('holes').onchange=runCut;$('crop').onchange=runCut;
 /* ---------- 3면도 (캔버스 렌더러) ---------- */
-$('addFloor').onclick=()=>{const m=S.walls.find(w=>w.kind!=='floor')||W();S.walls.push({kind:'floor',name:'바닥',w:m.w,h:400,color:'#d8d2c8',items:[]});S.cur=S.walls.length-1;save();render()};
+$('addFloor').onclick=()=>{const m=S.walls.find(w=>w.kind!=='floor')||W();const nf=S.walls.filter(w=>w.kind==='floor').length;S.walls.push({kind:'floor',name:nf?'바닥 '+(nf+1):'바닥',w:m.w,h:400,color:'#d8d2c8',items:[]});S.cur=S.walls.length-1;save();render()};
 const IMG={};
 function loadImg(src){return IMG[src]?Promise.resolve(IMG[src]):new Promise(r=>{const i=new Image();i.onload=()=>{IMG[src]=i;r(i)};i.onerror=()=>r(null);i.src=src})}
 const PERSON_SRC='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="850" viewBox="0 0 40 170"><g fill="#8a8a8a"><circle cx="20" cy="11" r="10"/><path d="M8 26h24q5 0 5 6v52h-6v-45h-2v126h-8v-72h-2v72h-8v-126h-2v45h-6v-52q0-6 5-6z"/></g></svg>');
@@ -498,32 +499,59 @@ async function saveSnap(fromView){
   const dn=`${fromView&&V.mode==='three'?'3면도':S.walls[V.face].name} 안 ${new Date().toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`;let name=await ask('이 배치의 이름',{input:dn,okText:'저장'});if(name===null)return;name=name.trim()||dn;
   const st={walls:JSON.parse(JSON.stringify(S.walls))},v=JSON.parse(JSON.stringify(viewOpts(V)));
   const thumb=(await renderState(st,v,640,400)).toDataURL('image/jpeg',.85);
-  await DB.put({id:uid(),name,memo:'',date:Date.now(),state:st,view:v,thumb});
-  toast('비교보드에 저장했어요');
+  toast('저장 중…');try{await ST.put({id:uid(),name,memo:'',date:Date.now(),state:st,view:v,thumb});toast(CLOUD?'☁ 저장했어요 (다른 기기에서도 보여요)':'이 기기에 저장했어요')}catch(e){say('저장하지 못했어요: '+(e.message||e.code||e))}
 }
 function toast(t){const d=document.createElement('div');d.textContent=t;Object.assign(d.style,{position:'fixed',bottom:'24px',left:'50%',transform:'translateX(-50%)',background:'#222',color:'#fff',padding:'10px 18px',borderRadius:'20px',zIndex:20,fontSize:'13px'});document.body.appendChild(d);setTimeout(()=>d.remove(),1800)}
+/* 클라우드(계정) 저장: db + assets. 없으면 이 기기(IndexedDB) */
+let CLOUD=null;
+(async()=>{try{if(!window.claude)return;const [db,user,assets]=await Promise.all([claude.use('db'),claude.use('user'),claude.use('assets')]);
+  const id=db&&user&&await user.id();if(!id)return;CLOUD={db,assets,col:()=>db.collection('data/users/'+id)};
+  if($('board').style.display==='block')drawBoard()}catch(e){CLOUD=null}})();
+const BLOBMAP=(()=>{try{return JSON.parse(localStorage.getItem('exhibitSim.blobs')||'{}')}catch(e){return{}}})();
+async function hashStr(t){try{const b=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return t.length+':'+t.slice(-80)}}
+async function toBlobUrl(dataUrl){
+  if(!dataUrl||!dataUrl.startsWith('data:'))return dataUrl;
+  const h=await hashStr(dataUrl);if(BLOBMAP[h])return BLOBMAP[h];
+  if(!CLOUD.assets)throw{message:'이미지 업로드 권한이 없어요'};
+  const blob=await (await fetch(dataUrl)).blob(),r=await CLOUD.assets.upload(blob,{type:blob.type||'image/png'});
+  BLOBMAP[h]='/_blob/'+r.id;try{localStorage.setItem('exhibitSim.blobs',JSON.stringify(BLOBMAP))}catch(e){}return BLOBMAP[h];
+}
+const ST={
+  async all(){const loc=(await DB.all().catch(()=>[])).map(x=>({...x,local:true}));
+    if(!CLOUD)return loc;try{const q=await CLOUD.col().get();return[...q.docs.map(d=>({...d.data(),id:d.id})),...loc]}catch(e){return loc}},
+  async put(snap){
+    if(!CLOUD||snap.local)return DB.put(strip(snap));
+    const o=JSON.parse(JSON.stringify(strip(snap)));
+    for(const w of o.state.walls)for(const it of w.items)if(it.img)it.img=await toBlobUrl(it.img);
+    o.thumb=await toBlobUrl(o.thumb);
+    if(JSON.stringify(o).length>250000)throw{message:'배치 정보가 너무 커요 (작품 수를 줄여 주세요)'};
+    await CLOUD.col().doc(o.id).set(o);return o},
+  async del(snap){return snap.local?DB.del(snap.id):CLOUD.col().doc(snap.id).delete()}
+};
+function strip(x){const o={...x};delete o.local;return o}
 let BSEL=new Set(),BCMP=false;
 async function openBoard(){$('board').style.display='block';await drawBoard()}
 async function drawBoard(){
-  const list=(await DB.all()).sort((a,b)=>b.date-a.date),g=$('bGrid');
+  const list=(await ST.all()).sort((a,b)=>b.date-a.date),g=$('bGrid');
   BSEL=new Set([...BSEL].filter(id=>list.some(s=>s.id===id)));
-  $('bInfo').textContent=`${list.length}개 저장됨 · ${BSEL.size}개 선택`;
+  $('bInfo').textContent=`${CLOUD?'☁ 계정에 동기화':'이 기기에만 저장'} · ${list.length}개 · ${BSEL.size}개 선택`;
   $('bCmp').textContent=BCMP?'← 전체 보기':`선택한 것 나란히 비교 (${BSEL.size})`;
   const shown=BCMP?list.filter(s=>BSEL.has(s.id)):list;
   g.className=BCMP?'cmp':'';g.style.gridTemplateColumns=BCMP?`repeat(${Math.max(1,shown.length)},1fr)`:'';
   if(!list.length){g.innerHTML='<p class="hint" style="padding:30px">아직 저장한 배치가 없어요. 편집 화면이나 3면도에서 “💾 배치 저장”을 눌러 보세요.</p>';return}
   g.innerHTML=shown.map(s=>`<div class="card ${BSEL.has(s.id)?'on':''}" data-id="${s.id}">
-    <img src="${s.thumb}" data-a="toggle">
+    <img src="${esc(s.thumb)}" data-a="toggle">
     <div class="cbody"><input class="cname" value="${esc(s.name)}" data-a="name">
-    <div class="hint">${new Date(s.date).toLocaleString('ko-KR')} · ${s.view.mode==='three'?'3면도':'한 면'}</div>
+    <div class="hint">${new Date(s.date).toLocaleString('ko-KR')} · ${s.view.mode==='three'?'3면도':'한 면'}${s.local&&CLOUD?' · <b>이 기기에만</b>':''}</div>
     <textarea data-a="memo" placeholder="메모: 좋았던 점, 고칠 점…">${esc(s.memo||'')}</textarea>
-    <div class="row"><button data-a="load">불러오기</button><button data-a="png">PNG</button><button class="danger" data-a="del">삭제</button></div></div></div>`).join('');
+    <div class="row"><button data-a="load">불러오기</button><button data-a="png">PNG</button><button class="danger" data-a="del">삭제</button></div>${s.local&&CLOUD?'<button data-a="up" style="width:100%">☁ 계정에 올리기</button>':''}</div></div>`).join('');
   g.querySelectorAll('.card').forEach(card=>{const s=list.find(x=>x.id===card.dataset.id);
     card.querySelectorAll('[data-a]').forEach(el=>{const a=el.dataset.a;
-      if(a==='name'||a==='memo')el.onchange=async()=>{s[a]=el.value;await DB.put(s)};
+      if(a==='name'||a==='memo')el.onchange=async()=>{s[a]=el.value;try{await ST.put(s)}catch(e){say('저장 실패: '+(e.message||e.code))}};
       else el.onclick=async()=>{
+        if(a==='up'){toast('올리는 중…');try{await ST.put({...s,local:false});await DB.del(s.id);toast('☁ 올렸어요')}catch(e){say('올리지 못했어요: '+(e.message||e.code))}drawBoard()}
         if(a==='toggle'){BSEL.has(s.id)?BSEL.delete(s.id):BSEL.add(s.id);drawBoard()}
-        if(a==='del'&&await ask(`“${s.name}”을 삭제할까요?`,{okText:'삭제'})){await DB.del(s.id);drawBoard()}
+        if(a==='del'&&await ask(`“${s.name}”을 삭제할까요?`,{okText:'삭제'})){await ST.del(s);drawBoard()}
         if(a==='png')download(await renderState(s.state,s.view,2400,1500),s.name);
         if(a==='load'&&await ask('지금 작업 중인 배치를 이 저장본으로 바꿀까요? (지금 배치를 남기려면 먼저 저장하세요)',{okText:'불러오기'})){
           S.walls=JSON.parse(JSON.stringify(s.state.walls));S.view={...s.view};S.cur=Math.min(s.view.face||0,S.walls.length-1);sel=null;save();render();
@@ -533,7 +561,7 @@ async function drawBoard(){
 $('bCmp').onclick=()=>{if(!BCMP&&BSEL.size<2)return say('비교할 배치를 2개 이상 골라 주세요 (썸네일 클릭)');BCMP=!BCMP;drawBoard()};
 $('bClose').onclick=()=>{$('board').style.display='none';BCMP=false};
 $('bPng').onclick=async()=>{
-  const list=(await DB.all()).sort((a,b)=>b.date-a.date),items=BSEL.size?list.filter(s=>BSEL.has(s.id)):list;if(!items.length)return;
+  const list=(await ST.all()).sort((a,b)=>b.date-a.date),items=BSEL.size?list.filter(s=>BSEL.has(s.id)):list;if(!items.length)return;
   const cols=Math.min(items.length,BSEL.size&&items.length<=4?items.length:3),rows=Math.ceil(items.length/cols),cw=1200,ch=750,lh=110,gap=40;
   const c=document.createElement('canvas');c.width=cols*cw+(cols+1)*gap;c.height=rows*(ch+lh)+(rows+1)*gap+60;const g=c.getContext('2d');
   g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#222';g.font='bold 36px sans-serif';g.fillText('전시 배치 비교보드',gap,60);
