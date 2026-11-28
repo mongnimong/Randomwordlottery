@@ -34,6 +34,9 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
 .hint{font-size:11px;color:#888;line-height:1.5}
 #list div{font-size:12px;padding:5px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between}
 #list div:hover{background:#f2f2f2}#list div.on{background:#e6f0ff}
+#cutModal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9}
+#cutBox{background:#fff;border-radius:12px;padding:18px;width:min(720px,94vw);max-height:94vh;overflow:auto}
+#cutPrev{max-width:100%;max-height:52vh;display:block;margin:10px auto;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px}
 </style>
 </head>
 <body>
@@ -66,7 +69,7 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
   <label>색 (이미지 없을 때)</label><input type="color" id="iColor" value="#c9b8a6" style="width:100%;height:30px">
   <label>초안 이미지 (선택)</label><input type="file" id="iImg" accept="image/*">
   <button class="primary" id="addItem" style="width:100%">벽에 올리기</button>
-  <p class="hint">이미지를 올리면 비율에 맞춰 세로를 자동 계산해요. 벽 위로 이미지를 바로 끌어다 놓아도 돼요.</p>
+  <p class="hint">사진·종이 그림을 올리면 누끼를 따고 비율에 맞춰 세로를 자동 계산해요. 벽 위로 이미지를 바로 끌어다 놓아도 돼요.</p>
 
   <h2>선택한 작품</h2>
   <div id="selBox" class="hint">작품을 클릭하세요</div>
@@ -81,6 +84,18 @@ main{flex:1;position:relative;overflow:auto;display:flex;align-items:center;just
   <input type="file" id="importFile" accept=".json" hidden>
   <p class="hint">작업 내용은 이 브라우저에 자동 저장돼요.<br>방향키: 1cm 이동 (Shift: 10cm) · Delete: 삭제 · Ctrl+D: 복제</p>
 </aside>
+<div id="cutModal"><div id="cutBox">
+  <h1>✂️ 누끼 따기</h1>
+  <div id="cutModes" class="row">
+    <button data-m="paper">📝 종이 그림</button><button data-m="ai">📷 사진 (AI)</button><button data-m="none">원본 그대로</button>
+  </div>
+  <div id="paperOpts"><label>배경 제거 강도 <span class="hint">(종이 결·그림자가 남으면 ↑, 그림이 지워지면 ↓)</span></label>
+    <input type="range" id="tol" min="5" max="120" value="40" style="width:100%">
+    <div class="chk"><input type="checkbox" id="holes"> 그림 안쪽 빈 공간도 지우기 (도넛 구멍 등)</div></div>
+  <div class="chk"><input type="checkbox" id="crop" checked> 그림 크기에 딱 맞게 자르기</div>
+  <canvas id="cutPrev"></canvas><p id="cutMsg" class="hint"></p>
+  <div class="row"><button onclick="closeCut(false)">취소</button><button class="primary" id="cutOk" onclick="closeCut(true)">이걸로 벽에 올리기</button></div>
+</div></div>
 <main id="main"><div id="stage"><div id="floor"></div><div id="wall"><canvas class="grid" id="grid"></canvas><div id="eye"><span></span></div><svg id="person" viewBox="0 0 40 170"><g fill="#444"><circle cx="20" cy="11" r="10"/><path d="M8 26h24q5 0 5 6v52h-6v-45h-2v126h-8v-72h-2v72h-8v-126h-2v45h-6v-52q0-6 5-6z"/></g></svg></div></div></main>
 
 <script>
@@ -126,7 +141,7 @@ function render(){
   w.items.forEach(it=>{
     const d=document.createElement('div');d.className='item'+(sel===it.id?' sel':'');
     Object.assign(d.style,{left:it.x*scale+'px',top:(w.h-it.y-it.h)*scale+'px',width:it.w*scale+'px',height:it.h*scale+'px',
-      backgroundColor:it.color,backgroundImage:it.img?`url(${it.img})`:'',
+      backgroundColor:it.cut?'transparent':it.color,backgroundImage:it.img?`url(${it.img})`:'',backgroundSize:it.cut?'100% 100%':'cover',boxShadow:it.cut?'none':'',filter:it.cut?'drop-shadow(2px 5px 6px rgba(0,0,0,.35))':'',
       border:it.frame?Math.max(2,it.frame*scale)+'px solid '+(it.frameColor||'#222'):'none'});
     if(!it.img)d.innerHTML=`<span class="lbl">${esc(it.name||'작품')}</span>`;
     const h=document.createElement('div');h.className='h';d.appendChild(h);
@@ -155,11 +170,12 @@ function renderSide(){
   <div class="row"><div><label>액자 두께 (cm)</label><input type="number" data-k="frame" value="${it.frame||0}"></div><div><label>액자 색</label><input type="color" data-k="frameColor" value="${it.frameColor||'#222222'}" style="width:100%;height:30px"></div></div>
   <label>메모</label><input type="text" data-k="memo" value="${esc(it.memo||'')}" placeholder="재료, 가격, 아이디어…">
   <div class="row"><button id="cEye">눈높이 중앙 정렬</button><button id="cH">가로 중앙</button></div>
+  <button id="reimg" style="width:100%">이미지 바꾸기 / 다시 누끼</button>
   <div class="row"><button id="dup">복제</button><button class="danger" id="del">삭제</button></div>`;
   b.querySelectorAll('[data-k]').forEach(inp=>inp.onchange=()=>{const k=inp.dataset.k;it[k]=inp.type==='number'?+inp.value:inp.value;save();render()});
   $('cEye').onclick=()=>{it.y=Math.round(+$('eyeH').value-it.h/2);save();render()};
   $('cH').onclick=()=>{it.x=Math.round((w.w-it.w)/2);save();render()};
-  $('dup').onclick=dup;$('del').onclick=del;
+  $('dup').onclick=dup;$('reimg').onclick=()=>{const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>readImg(f.files[0],(src,ar,cut)=>{it.img=src;it.cut=cut;it.h=Math.round(it.w/ar);save();render()});f.click()};$('del').onclick=del;
 }
 function startDrag(e,it,resize){
   e.preventDefault();e.stopPropagation();sel=it.id;
@@ -175,22 +191,80 @@ function startDrag(e,it,resize){
 }
 function readImg(file,cb){
   const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
-    const m=900,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');
-    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-    cb(c.toDataURL('image/jpeg',.82),im.width/im.height)};im.src=fr.result};fr.readAsDataURL(file);
+    const m=1000,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    openCut(c,file,cb)};im.src=fr.result};fr.readAsDataURL(file);
 }
+/* ---------- 누끼 ---------- */
+let CUT=null;
+function openCut(src,file,cb){CUT={src,file,cb,ai:null,mode:'paper'};$('cutModal').style.display='flex';setMode('paper')}
+function setMode(m){CUT.mode=m;document.querySelectorAll('#cutModes button').forEach(b=>b.classList.toggle('primary',b.dataset.m===m));
+  $('paperOpts').style.display=m==='paper'?'block':'none';runCut()}
+function cloneCanvas(c){const o=document.createElement('canvas');o.width=c.width;o.height=c.height;o.getContext('2d').drawImage(c,0,0);return o}
+function paperCut(src,tol,holes,soft){
+  const c=cloneCanvas(src),g=c.getContext('2d'),W_=c.width,H_=c.height,d=g.getImageData(0,0,W_,H_),p=d.data;
+  // 배경색 추정: 테두리 픽셀 중앙값
+  const br=[[],[],[]];const push=i=>{br[0].push(p[i]);br[1].push(p[i+1]);br[2].push(p[i+2])};
+  for(let x=0;x<W_;x+=2){push(x*4);push(((H_-1)*W_+x)*4)}for(let y=0;y<H_;y+=2){push(y*W_*4);push((y*W_+W_-1)*4)}
+  const bg=br.map(a=>a.sort((a,b)=>a-b)[a.length>>1]);
+  // 조명 얼룩 보정: 블러된 배경 밝기 맵 대신, 밝기 비율 + 색 거리 혼합
+  const bgL=(bg[0]+bg[1]+bg[2])/3||1;
+  const dist=new Float32Array(W_*H_);
+  for(let i=0,j=0;i<p.length;i+=4,j++){
+    const L=(p[i]+p[i+1]+p[i+2])/3, r=L/bgL;
+    const dc=Math.hypot(p[i]-bg[0]*r,p[i+1]-bg[1]*r,p[i+2]-bg[2]*r); // 그림자 진 종이도 배경으로
+    const dl=Math.max(0,bgL-L)*.6; dist[j]=dc+dl+(r>1?0:0);
+  }
+  const bgMask=new Uint8Array(W_*H_);
+  if(holes){for(let j=0;j<dist.length;j++)if(dist[j]<tol)bgMask[j]=1}
+  else{const st=[];for(let x=0;x<W_;x++){st.push(x,(H_-1)*W_+x)}for(let y=0;y<H_;y++){st.push(y*W_,y*W_+W_-1)}
+    while(st.length){const j=st.pop();if(bgMask[j]||dist[j]>=tol)continue;bgMask[j]=1;const x=j%W_;
+      if(x>0)st.push(j-1);if(x<W_-1)st.push(j+1);if(j>=W_)st.push(j-W_);if(j<W_*(H_-1))st.push(j+W_)}}
+  for(let j=0;j<bgMask.length;j++){
+    if(bgMask[j])p[j*4+3]=0;
+    else if(soft&&dist[j]>=tol&&dist[j]<tol*1.6)p[j*4+3]=Math.round(255*Math.min(1,(dist[j]-tol)/(tol*.6)));
+  }
+  g.putImageData(d,0,0);return c;
+}
+function autoCrop(c){
+  const g=c.getContext('2d'),{width:w,height:h}=c,p=g.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(p[(y*w+x)*4+3]>20){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return c;const pad=4;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+  const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,-x0,-y0);return o;
+}
+let aiLib=null;
+async function runCut(){
+  const C=CUT;if(!C)return;let out;$('cutMsg').textContent='';
+  if(C.mode==='none')out=C.src;
+  else if(C.mode==='paper')out=paperCut(C.src,+$('tol').value,$('holes').checked,true);
+  else{
+    if(!C.ai){$('cutMsg').textContent='AI 누끼 처리 중… (처음엔 모델을 내려받느라 20~40초 걸릴 수 있어요)';$('cutOk').disabled=true;
+      try{aiLib=aiLib||await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
+        const blob=await new Promise(r=>C.src.toBlob(r,'image/png'));const res=await aiLib.removeBackground(blob);
+        const im=new Image();im.src=URL.createObjectURL(res);await im.decode();const c=document.createElement('canvas');c.width=C.src.width;c.height=C.src.height;
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height);C.ai=c;}
+      catch(e){$('cutMsg').textContent='AI 누끼 실패: 인터넷 연결을 확인하거나 종이 그림 모드를 써 보세요. ('+e.message+')';$('cutOk').disabled=false;return}
+      $('cutOk').disabled=false;$('cutMsg').textContent='';if(CUT!==C||C.mode!=='ai')return}
+    out=C.ai;
+  }
+  if(C.mode!=='none'&&$('crop').checked)out=autoCrop(out);
+  C.out=out;const pv=$('cutPrev');pv.width=out.width;pv.height=out.height;pv.getContext('2d').drawImage(out,0,0);
+}
+function closeCut(ok){const C=CUT;$('cutModal').style.display='none';CUT=null;if(!ok||!C.out)return;
+  const o=C.out,url=C.mode==='none'?o.toDataURL('image/jpeg',.85):o.toDataURL('image/png');
+  C.cb(url,o.width/o.height,C.mode!=='none')}
 function addItem(o){const w=W();const it={id:uid(),name:'',w:50,h:70,color:'#c9b8a6',frame:0,...o};
   if(it.x==null)it.x=Math.round((w.w-it.w)/2);if(it.y==null)it.y=Math.max(0,Math.round(+$('eyeH').value-it.h/2));
   w.items.push(it);sel=it.id;save();render()}
 $('addItem').onclick=()=>{
   const f=$('iImg').files[0],base={name:$('iName').value,w:+$('iW').value||50,h:+$('iH').value||50,color:$('iColor').value};
-  if(f)readImg(f,(src,ar)=>{addItem({...base,img:src,h:Math.round(base.w/ar)});$('iImg').value=''});else addItem(base);
+  if(f)readImg(f,(src,ar,cut)=>{addItem({...base,img:src,cut,h:Math.round(base.w/ar)});$('iImg').value=''});else addItem(base);
   $('iName').value='';
 };
 $('main').ondragover=e=>e.preventDefault();
 $('main').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f||!f.type.startsWith('image'))return;
   const r=$('wall').getBoundingClientRect(),w=+$('iW').value||50;
-  readImg(f,(src,ar)=>{const h=Math.round(w/ar);addItem({name:f.name.replace(/\.\w+$/,''),img:src,w,h,x:Math.round((e.clientX-r.left)/scale-w/2),y:Math.round(W().h-(e.clientY-r.top)/scale-h/2)})})};
+  readImg(f,(src,ar,cut)=>{const h=Math.round(w/ar);addItem({name:f.name.replace(/\.\w+$/,''),img:src,cut,w,h,x:Math.round((e.clientX-r.left)/scale-w/2),y:Math.round(W().h-(e.clientY-r.top)/scale-h/2)})})};
 function dup(){const it=W().items.find(i=>i.id===sel);if(it)addItem({...it,id:uid(),x:it.x+it.w+10})}
 function del(){const w=W();w.items=w.items.filter(i=>i.id!==sel);sel=null;save();render()}
 $('wall').onpointerdown=()=>{sel=null;render()};
@@ -215,9 +289,9 @@ $('exportPng').onclick=async()=>{
   const w=W(),k=4,c=document.createElement('canvas');c.width=w.w*k;c.height=w.h*k;const g=c.getContext('2d');
   g.fillStyle=w.color;g.fillRect(0,0,c.width,c.height);
   for(const it of w.items){const x=it.x*k,y=(w.h-it.y-it.h)*k,iw=it.w*k,ih=it.h*k;
-    g.shadowColor='rgba(0,0,0,.25)';g.shadowBlur=12;g.shadowOffsetY=6;g.fillStyle=it.color;g.fillRect(x,y,iw,ih);g.shadowColor='transparent';
+    g.shadowColor='rgba(0,0,0,.3)';g.shadowBlur=12;g.shadowOffsetY=6;if(!it.cut){g.fillStyle=it.color;g.fillRect(x,y,iw,ih);g.shadowColor='transparent'}
     if(it.img){const im=new Image();im.src=it.img;await im.decode();const ar=im.width/im.height,br=iw/ih;let sw=im.width,sh=im.height,sx=0,sy=0;
-      if(ar>br){sw=sh*br;sx=(im.width-sw)/2}else{sh=sw/br;sy=(im.height-sh)/2}g.drawImage(im,sx,sy,sw,sh,x,y,iw,ih)}
+      if(ar>br){sw=sh*br;sx=(im.width-sw)/2}else{sh=sw/br;sy=(im.height-sh)/2}if(it.cut)g.drawImage(im,x,y,iw,ih);else g.drawImage(im,sx,sy,sw,sh,x,y,iw,ih);g.shadowColor='transparent'}
     if(it.frame){const f=it.frame*k;g.strokeStyle=it.frameColor||'#222';g.lineWidth=f;g.strokeRect(x+f/2,y+f/2,iw-f,ih-f)}
     g.fillStyle='#333';g.font=`${3*k}px sans-serif`;g.fillText(`${it.name||''} ${it.w}×${it.h}`,x,y+ih+4*k)}
   if($('showPerson').checked){const ph=+$('pH').value,svg=new XMLSerializer().serializeToString($('person')),im=new Image();
@@ -225,6 +299,8 @@ $('exportPng').onclick=async()=>{
     g.globalAlpha=.55;g.drawImage(im,10*k/scale*0+10*k,(w.h-ph)*k,ph*40/170*k,ph*k);g.globalAlpha=1}
   const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(w.name||'wall')+'.png';a.click();
 };
+document.querySelectorAll('#cutModes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+$('tol').oninput=runCut;$('holes').onchange=runCut;$('crop').onchange=runCut;
 render();
 </script>
 </body>
